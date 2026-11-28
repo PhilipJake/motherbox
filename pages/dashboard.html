@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d12">
+  <meta name="description" content="MotherBox repair operations dashboard.">
+  <title>Dashboard — MotherBox Repair Operations</title>
+  <link rel="icon" type="image/png" href="../assets/motherbox-icon.png">
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/config.js" defer></script>
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <iframe class="sheets-bridge" id="sheets-bridge" title="Private Google Sheets connection" aria-hidden="true" tabindex="-1"></iframe>
+
+  <div class="shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="brand-mark" href="../index.html" aria-label="MotherBox home">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="m8 9.5 4-2.2 4 2.2v5l-4 2.2-4-2.2v-5Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M12 7.3v9.4M8 9.5l8 5m0-5-8 5" stroke="currentColor" stroke-width=".8" opacity=".7"/>
+        </svg>
+      </a>
+      <nav class="rail-nav" id="rail-nav" aria-label="Dashboard">
+        <a class="rail-link" href="#home" aria-current="page" aria-label="Overview">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="6" height="6" stroke="currentColor"/><rect x="14" y="4" width="6" height="6" stroke="currentColor"/><rect x="4" y="14" width="6" height="6" stroke="currentColor"/><rect x="14" y="14" width="6" height="6" stroke="currentColor"/></svg>
+          <span>Overview</span>
+        </a>
+        <a class="rail-link" href="units.html" aria-label="WorkStation">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.2 6.1a4.1 4.1 0 0 0-5.3 5.3l-5 5a2 2 0 0 0 2.8 2.8l5-5a4.1 4.1 0 0 0 5.3-5.3l-2.6 2.6-2.8-.8-.8-2.8 3.4-1.8Z" stroke="currentColor" stroke-linejoin="round"/><path d="m17.5 4.5 2 2" stroke="currentColor"/></svg>
+          <span>WorkStation</span>
+        </a>
+        <a class="rail-link" href="services.html" aria-label="Services">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h5M8 15h8" stroke="currentColor" stroke-linecap="square"/></svg>
+          <span>Services</span>
+        </a>
+      </nav>
+      <button class="rail-toggle" id="rail-toggle" type="button" aria-label="Expand navigation" aria-expanded="false" aria-controls="rail-nav">
+        <svg viewBox="0 0 16 24" fill="none" aria-hidden="true"><path d="M3 5v14" stroke="currentColor" stroke-width="1.4" opacity=".55"/><path d="m7 8 5 4-5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="rail-bottom" aria-label="System ready">
+        <i class="rail-dot" aria-hidden="true"></i>
+        <span>SYS READY</span>
+      </div>
+    </aside>
+
+    <main id="home">
+      <header class="topbar">
+        <div class="wordmark">MOTHERBOX <span>REPAIR OPERATIONS</span></div>
+        <div class="top-meta">
+          <span class="live-state"><i class="status-dot" aria-hidden="true"></i> SYSTEM ONLINE</span>
+          <span id="account-name"></span>
+          <button class="sign-out" id="sign-out" type="button">SIGN OUT</button>
+          <span>V 1.0</span>
+        </div>
+      </header>
+
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <div class="eyebrow">TECH-A / CONTROL DECK</div>
+          <h1 id="page-title">Repair operations,<br><span>in focus.</span></h1>
+          <p class="hero-copy">A clear command view for your service bench. Open the repair workspace to manage client units and track every job from intake to release.</p>
+        </div>
+        <div class="hero-aside">
+          <div class="aside-label">Current workspace</div>
+          <div class="aside-value">MOTHERBOX / HQ</div>
+          <div class="aside-note">CLIENT REPAIR SERVICES<br>OPERATIONAL DASHBOARD</div>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="Repair data overview">
+        <div class="metric">
+          <div class="metric-label">Active repairs</div>
+          <div class="metric-number pending">—</div>
+          <div class="metric-foot">WAITING FOR LIVE DATA</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Ready for release</div>
+          <div class="metric-number pending">—</div>
+          <div class="metric-foot">WAITING FOR LIVE DATA</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Last data sync</div>
+          <div class="metric-number pending">—</div>
+          <div class="metric-foot">SHEETS CONNECTION NOT CONFIGURED</div>
+        </div>
+      </section>
+
+      <section class="metrics metrics-disposition" aria-label="Warehouse, pull-out, and release tracking">
+        <div class="metric">
+          <div class="metric-label">At warehouse</div>
+          <div class="metric-number pending" id="warehouse-count">—</div>
+          <div class="metric-foot" id="warehouse-foot">WAITING FOR LIVE DATA</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Pull-outs</div>
+          <div class="metric-number pending" id="pull-outs-count">—</div>
+          <div class="metric-foot" id="pull-outs-foot">WAITING FOR LIVE DATA</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Released</div>
+          <div class="metric-number pending" id="released-count">—</div>
+          <div class="metric-foot" id="released-foot">WAITING FOR LIVE DATA</div>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="Follow-up tracking">
+        <div class="metric">
+          <div class="metric-label">Overdue follow-ups</div>
+          <div class="metric-number pending" id="overdue-follow-ups-count">—</div>
+          <div class="metric-foot" id="overdue-follow-ups-foot">WAITING FOR LIVE DATA</div>
+        </div>
+      </section>
+
+      <div class="content-grid">
+        <section class="panel workspace" id="repairs" aria-labelledby="workspace-title">
+          <div class="panel-heading">
+            <div>
+              <div class="section-kicker">01 / LIVE ACTIVITY</div>
+              <h2 id="workspace-title">Recent activity</h2>
+            </div>
+            <span class="module-tag">SYNC / LIVE</span>
+          </div>
+          <ol class="activity-list" id="activity-list" aria-live="polite">
+            <li class="activity-empty">CONNECTING TO ACTIVITY LOG</li>
+          </ol>
+          <div class="workspace-bottom">
+            <p class="workspace-copy">Track registrations, status changes, and repair updates.</p>
+                <a class="launch" href="units.html" aria-label="Open WorkStation">
+                  <span>OPEN WORKSTATION</span>
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+            </a>
+          </div>
+        </section>
+
+        <section class="panel connection" id="data-link" aria-labelledby="connection-title">
+          <div class="section-kicker">02 / DATA BRIDGE</div>
+          <h2 id="connection-title">Google Sheets</h2>
+          <div class="connection-state"><i class="status-dot" aria-hidden="true"></i> AWAITING CONFIGURATION</div>
+          <p class="connection-copy">The live data bridge is not connected yet. A Google Apps Script web app endpoint will be added when the backend module is set up.</p>
+          <div class="endpoint">ENDPOINT&nbsp;&nbsp; / / &nbsp;&nbsp;NOT CONFIGURED</div>
+        </section>
+      </div>
+
+      <section class="panel monthly-report" id="monthly-report" aria-labelledby="monthly-report-title">
+        <div class="panel-heading">
+          <div>
+            <div class="section-kicker">03 / AUTOMATED REPORT</div>
+            <h2 id="monthly-report-title">Monthly unit report</h2>
+          </div>
+          <div class="report-controls">
+            <label for="report-month">REPORT MONTH</label>
+            <input id="report-month" type="month" aria-label="Report month">
+            <button class="unit-action-button" id="generate-report" type="button">GENERATE</button>
+          </div>
+        </div>
+        <div class="report-status" id="report-status" role="status" aria-live="polite">
+          Select a month to generate the technical-hub report.
+        </div>
+        <div class="report-results" id="report-results" hidden>
+          <div class="report-summary" id="report-summary"></div>
+          <div class="report-table-wrap">
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Client</th>
+                  <th>Unit</th>
+                  <th>Reported Concern</th>
+                  <th>Branch</th>
+                  <th>Transferred to Technical</th>
+                  <th>Technician</th>
+                  <th>Current Status</th>
+                </tr>
+              </thead>
+              <tbody id="report-table-body"></tbody>
+            </table>
+          </div>
+          <div class="report-actions">
+            <button class="unit-action-button" id="print-report" type="button">DOWNLOAD PDF</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel progress-report" id="progress-report" aria-labelledby="progress-report-title">
+        <div class="panel-heading">
+          <div>
+            <div class="section-kicker">04 / DETAILED PROGRESS</div>
+            <h2 id="progress-report-title">Technical progress report</h2>
+          </div>
+          <div class="report-controls">
+            <label for="progress-report-month">REPORT MONTH</label>
+            <input id="progress-report-month" type="month" aria-label="Progress report month">
+            <button class="unit-action-button" id="generate-progress-report" type="button">GENERATE FILES</button>
+          </div>
+        </div>
+        <div class="progress-report-status" id="progress-report-status" role="status" aria-live="polite">
+          Generate a detailed monthly report with unit details and repair findings.
+        </div>
+        <div class="progress-report-actions" id="progress-report-actions" hidden>
+          <button class="unit-action-button" id="download-progress-pdf" type="button">DOWNLOAD PDF</button>
+          <button class="unit-action-button unit-action-primary" id="download-progress-docx" type="button">DOWNLOAD DOCX</button>
+        </div>
+      </section>
+
+      <footer class="bottomline">
+        <span>MOTHERBOX // TECH-A INTERFACE</span>
+        <span>LIVE DATA REFRESHES EVERY 30 SECONDS</span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head>
+    <base target="_top">
+  </head>
+  <body>
+    <script>
+      window.addEventListener('message', event => {
+        if (event.source !== window.top || !/^https?:\/\//i.test(event.origin)) return;
+        const request = event.data;
+        if (!request || typeof request.id !== 'string' || typeof request.action !== 'string') return;
+
+        google.script.run
+          .withSuccessHandler(result => {
+            event.source.postMessage({ id: request.id, ok: true, result: result }, event.origin);
+          })
+          .withFailureHandler(error => {
+            event.source.postMessage({
+              id: request.id,
+              ok: false,
+              error: error && error.message ? error.message : 'The request failed.',
+            }, event.origin);
+          })
+          .apiDispatch(request.action, request.payload);
+      });
+      window.top.postMessage({ type: 'motherbox-bridge-ready' }, '*');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d12">
+  <meta name="description" content="Browse and register workstations and repair details.">
+  <title>WorkStation — MotherBox Repair Operations</title>
+  <link rel="icon" type="image/png" href="../assets/motherbox-icon.png">
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/config.js" defer></script>
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <iframe class="sheets-bridge" id="sheets-bridge" title="Private Google Sheets connection" aria-hidden="true" tabindex="-1"></iframe>
+
+  <div class="shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="brand-mark" href="../index.html" aria-label="MotherBox home">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="m8 9.5 4-2.2 4 2.2v5l-4 2.2-4-2.2v-5Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M12 7.3v9.4M8 9.5l8 5m0-5-8 5" stroke="currentColor" stroke-width=".8" opacity=".7"/>
+        </svg>
+      </a>
+      <nav class="rail-nav" id="rail-nav" aria-label="Dashboard">
+        <a class="rail-link" href="dashboard.html" aria-label="Overview">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="6" height="6" stroke="currentColor"/><rect x="14" y="4" width="6" height="6" stroke="currentColor"/><rect x="4" y="14" width="6" height="6" stroke="currentColor"/><rect x="14" y="14" width="6" height="6" stroke="currentColor"/></svg>
+          <span>Overview</span>
+        </a>
+        <a class="rail-link" href="units.html" aria-current="page" aria-label="WorkStation">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.2 6.1a4.1 4.1 0 0 0-5.3 5.3l-5 5a2 2 0 0 0 2.8 2.8l5-5a4.1 4.1 0 0 0 5.3-5.3l-2.6 2.6-2.8-.8-.8-2.8 3.4-1.8Z" stroke="currentColor" stroke-linejoin="round"/><path d="m17.5 4.5 2 2" stroke="currentColor"/></svg>
+          <span>WorkStation</span>
+        </a>
+        <a class="rail-link" href="services.html" aria-label="Services">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h5M8 15h8" stroke="currentColor" stroke-linecap="square"/></svg>
+          <span>Services</span>
+        </a>
+      </nav>
+      <button class="rail-toggle" id="rail-toggle" type="button" aria-label="Expand navigation" aria-expanded="false" aria-controls="rail-nav">
+        <svg viewBox="0 0 16 24" fill="none" aria-hidden="true"><path d="M3 5v14" stroke="currentColor" stroke-width="1.4" opacity=".55"/><path d="m7 8 5 4-5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="rail-bottom" aria-label="System ready">
+        <i class="rail-dot" aria-hidden="true"></i>
+        <span>SYS READY</span>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="wordmark">MOTHERBOX <span>REPAIR OPERATIONS</span></div>
+        <div class="top-meta">
+          <span class="live-state"><i class="status-dot" aria-hidden="true"></i> SYSTEM ONLINE</span>
+          <span id="account-name"></span>
+          <button class="sign-out" id="sign-out" type="button">SIGN OUT</button>
+          <span>V 1.0</span>
+        </div>
+      </header>
+
+      <section class="units-heading" aria-labelledby="page-title">
+        <div>
+          <div class="eyebrow">MOTHERBOX / WORKSTATION</div>
+          <h1 id="page-title">WorkStation<span>.</span></h1>
+          <p class="hero-copy">Browse every recorded unit or register a new client workstation.</p>
+        </div>
+        <div class="units-overview">
+          <div class="aside-label">RECORDS FOUND</div>
+          <div class="aside-value" id="units-count">— UNITS</div>
+          <button class="launch units-add-button" id="open-unit-form" type="button">
+            <span>REGISTER UNIT</span>
+            <span aria-hidden="true">+</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="units-status" id="units-status" role="status" aria-live="polite">CONNECTING TO GOOGLE SHEETS</div>
+      <section class="units-toolbar" aria-label="Search and filter workstations">
+        <label class="units-toolbar-search">
+          <span>SEARCH UNITS</span>
+          <input id="unit-search" type="search" placeholder="Code, client, unit, branch…" autocomplete="off">
+        </label>
+        <label>
+          <span>STATUS</span>
+          <select id="unit-status-filter">
+            <option value="">All statuses</option>
+          </select>
+        </label>
+        <label>
+          <span>TECHNICIAN</span>
+          <select id="unit-technician-filter">
+            <option value="">All technicians</option>
+          </select>
+        </label>
+        <label>
+          <span>BRANCH</span>
+          <select id="unit-branch-filter">
+            <option value="">All branches</option>
+          </select>
+        </label>
+        <label>
+          <span>ATTENTION</span>
+          <select id="unit-attention-filter">
+            <option value="">All records</option>
+            <option value="follow-up">7+ days in workstation</option>
+            <option value="overdue-follow-up">Overdue action</option>
+            <option value="takeover-request">Pending takeover</option>
+          </select>
+        </label>
+        <label>
+          <span>SORT BY</span>
+          <select id="unit-sort">
+            <option value="newest">Newest received</option>
+            <option value="oldest">Oldest received</option>
+            <option value="client">Client name</option>
+            <option value="status">Status</option>
+          </select>
+        </label>
+        <button class="unit-filter-reset" id="unit-filter-reset" type="button">RESET FILTERS</button>
+        <p class="units-filter-summary" id="units-filter-summary" aria-live="polite"></p>
+      </section>
+      <section class="units-grid" id="units-grid" aria-label="Recorded units"></section>
+
+      <dialog class="unit-dialog unit-form-dialog" id="unit-form-dialog" aria-labelledby="unit-form-title">
+        <div class="unit-dialog-frame">
+          <div class="unit-dialog-topline">
+            <span id="unit-form-overline">NEW CLIENT WORKSTATION</span>
+            <button class="unit-dialog-close" id="close-unit-form" type="button" aria-label="Close registration form">CLOSE <span aria-hidden="true">×</span></button>
+          </div>
+          <div class="unit-dialog-heading">
+            <div class="eyebrow">MOTHERBOX / REGISTER</div>
+            <h2 id="unit-form-title">Register a unit<span>.</span></h2>
+            <div class="unit-dialog-subtitle" id="unit-form-subtitle">Enter the client and repair details. Code, client name, and unit are required.</div>
+          </div>
+          <form id="unit-form" class="unit-form">
+            <label class="unit-form-field">
+              <span>Code <b>*</b></span>
+              <input name="Code" maxlength="100" required>
+            </label>
+            <label class="unit-form-field">
+              <span>Client Name <b>*</b></span>
+              <input name="Client Name" maxlength="200" required>
+            </label>
+            <label class="unit-form-field">
+              <span>Reported Concern</span>
+              <textarea name="Reported Concern" maxlength="5000" rows="3"></textarea>
+            </label>
+            <label class="unit-form-field">
+              <span>Contact Info</span>
+              <input name="Contact Info" maxlength="500" autocomplete="tel">
+            </label>
+            <label class="unit-form-field">
+              <span>Branch</span>
+              <input name="Branch" maxlength="500">
+            </label>
+            <label class="unit-form-field">
+              <span>Unit <b>*</b></span>
+              <input name="Unit" maxlength="200" required>
+            </label>
+            <label class="unit-form-field">
+              <span>Warranty</span>
+              <select name="Warranty">
+                <option value="">Not specified</option>
+                <option value="With Warranty">With Warranty</option>
+                <option value="Without Warranty">Without Warranty</option>
+              </select>
+            </label>
+            <label class="unit-form-field" data-warranty-client-payment hidden>
+              <span>Will the client have to pay for the repair? <b>*</b></span>
+              <select name="Client Pays?">
+                <option value="">Select Yes or No</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
+            </label>
+            <fieldset class="unit-form-inclusions">
+              <legend>Included Accessories</legend>
+              <div class="unit-inclusion-options">
+                <label><input type="checkbox" name="Inclusions" value="Charger"><span>Charger</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Laptop Bag"><span>Laptop Bag</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Mouse"><span>Mouse</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Mousepad"><span>Mousepad</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Earphones"><span>Earphones</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Smartwatch"><span>Smartwatch</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Laptop Table"><span>Laptop Table</span></label>
+                <label><input type="checkbox" name="Inclusions" value="Others"><span>Others</span></label>
+              </div>
+              <label class="unit-form-field unit-inclusion-detail" data-inclusion-conditional data-other-inclusions hidden>
+                <span>Other included items <b>*</b></span>
+                <input name="Other Inclusions" maxlength="500" placeholder="Describe the additional items">
+              </label>
+              <label class="unit-form-field unit-inclusion-detail" data-inclusion-conditional data-bag-color hidden>
+                <span>Laptop Bag Color <b>*</b></span>
+                <select name="Laptop Bag Color">
+                  <option value="">Select a color</option>
+                  <option value="Black">Black</option>
+                  <option value="Gray">Gray</option>
+                  <option value="Blue">Blue</option>
+                </select>
+              </label>
+            </fieldset>
+            <label class="unit-form-field">
+              <span>Date Purchased</span>
+              <input name="Date Purchased" type="date">
+            </label>
+            <label class="unit-form-field">
+              <span>Date Received</span>
+              <input name="Date Received" type="date" data-legacy-date-received>
+            </label>
+            <label class="unit-form-field">
+              <span>Date Transferred to Technical</span>
+              <input name="Date Transferred to Technical" type="date" readonly>
+            </label>
+            <label class="unit-form-field">
+              <span>Technician</span>
+              <select name="Technician" id="unit-technician">
+                <option value="">Unassigned</option>
+              </select>
+            </label>
+            <label class="unit-form-field">
+              <span>Payment</span>
+              <input name="Payment" maxlength="500">
+            </label>
+            <label class="unit-form-field unit-form-repair-field" data-repair-only hidden>
+              <span>Technician Findings <b>*</b></span>
+              <textarea name="Technician Findings" maxlength="5000" rows="4"></textarea>
+            </label>
+            <fieldset class="unit-form-video-status unit-form-repair-field" data-repair-only hidden>
+              <legend>Video Status <b>*</b></legend>
+              <label><input type="radio" name="Video Status" value="No Video"><span>No Video</span></label>
+              <label><input type="radio" name="Video Status" value="Sent to Messenger"><span>Sent to Messenger</span></label>
+              <label><input type="radio" name="Video Status" value="Youtube"><span>Youtube</span></label>
+            </fieldset>
+            <label class="unit-form-field unit-form-repair-field unit-form-youtube-url" data-repair-only data-youtube-only hidden>
+              <span>Youtube URL <b>*</b></span>
+              <input name="Youtube URL" type="url" maxlength="500" placeholder="https://youtu.be/..." autocomplete="url">
+              <span class="unit-form-hint">VIDEO LINK / HTTPS REQUIRED</span>
+            </label>
+            <p class="unit-form-feedback" id="unit-form-feedback" role="status" aria-live="polite"></p>
+            <div class="unit-form-actions">
+              <button class="unit-form-submit" type="submit">SAVE UNIT</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <dialog class="unit-dialog" id="unit-dialog" aria-labelledby="unit-dialog-title">
+        <div class="unit-dialog-frame">
+          <div class="unit-dialog-topline">
+            <span>SECURE CLIENT RECORD</span>
+            <button class="unit-dialog-close" type="button" aria-label="Close unit details">CLOSE <span aria-hidden="true">×</span></button>
+          </div>
+          <div class="unit-dialog-heading">
+            <div class="eyebrow">MOTHERBOX / UNIT DETAILS</div>
+            <h2 id="unit-dialog-title"></h2>
+            <div class="unit-dialog-subtitle" id="unit-dialog-subtitle"></div>
+          </div>
+          <dl class="unit-card-details unit-dialog-details" id="unit-dialog-details"></dl>
+          <section class="unit-follow-up" aria-labelledby="unit-follow-up-title">
+            <div class="unit-follow-up-heading">
+              <h3 id="unit-follow-up-title">Next action</h3>
+              <p id="unit-follow-up-state" role="status" aria-live="polite"></p>
+            </div>
+            <form id="unit-follow-up-form">
+              <label>
+                <span>FOLLOW-UP NOTE</span>
+                <textarea id="unit-follow-up-note" maxlength="500" rows="2" required placeholder="What needs to happen next?"></textarea>
+              </label>
+              <label>
+                <span>OWNER</span>
+                <select id="unit-follow-up-owner" required>
+                  <option value="">Select an owner</option>
+                </select>
+              </label>
+              <label>
+                <span>DUE DATE</span>
+                <input id="unit-follow-up-due-date" type="date" required>
+              </label>
+              <div class="unit-follow-up-actions">
+                <button class="unit-action-button unit-action-primary" id="save-unit-follow-up" type="submit">SCHEDULE FOLLOW-UP</button>
+                <button class="unit-action-button" id="complete-unit-follow-up" type="button" hidden>MARK COMPLETE</button>
+              </div>
+            </form>
+          </section>
+          <div class="unit-assignment">
+            <label for="unit-assigned-technician">RESPONSIBLE TECHNICIAN</label>
+            <div class="unit-assignment-controls">
+              <select id="unit-assigned-technician" aria-label="Responsible technician">
+                <option value="">Unassigned</option>
+              </select>
+              <button class="unit-action-button" id="assign-technician" type="button">ASSIGN</button>
+            </div>
+          </div>
+          <section class="unit-takeover" aria-labelledby="unit-takeover-title">
+            <h3 id="unit-takeover-title">WORK TAKEOVER</h3>
+            <p id="unit-takeover-state" role="status" aria-live="polite"></p>
+            <div class="unit-takeover-actions">
+              <button class="unit-action-button unit-action-primary" id="request-unit-takeover" type="button" hidden>REQUEST TAKEOVER</button>
+              <button class="unit-action-button unit-action-primary" id="direct-unit-takeover" type="button" hidden>TAKE OVER WORK</button>
+              <button class="unit-action-button unit-action-primary" id="approve-unit-takeover" type="button" hidden>APPROVE REQUEST</button>
+              <button class="unit-action-button" id="decline-unit-takeover" type="button" hidden>DECLINE</button>
+              <button class="unit-action-button" id="cancel-unit-takeover" type="button" hidden>CANCEL REQUEST</button>
+            </div>
+          </section>
+          <div class="unit-dialog-actions">
+            <p class="unit-action-feedback" id="unit-action-feedback" role="status" aria-live="polite"></p>
+            <button class="unit-action-button" id="view-repair-records" type="button" hidden>VIEW REPAIR RECORDS</button>
+            <button class="unit-action-button" id="edit-unit" type="button">EDIT RECORD</button>
+            <button class="unit-action-button unit-action-primary" id="submit-repair" type="button">SUBMIT REPAIR RECORD</button>
+            <div class="unit-status-menu">
+              <button class="unit-action-button unit-action-status" id="set-status-menu-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="set-status-menu">
+                SET STATUS <span aria-hidden="true">⌃</span>
+              </button>
+              <div class="unit-status-menu-options" id="set-status-menu" role="group" aria-label="Set unit status" hidden>
+                <button class="unit-status-option" data-status="ready-for-release" id="set-status-ready" type="button">READY FOR RELEASE</button>
+                <button class="unit-status-option" data-status="warehouse" id="set-status-warehouse" type="button">SEND TO WAREHOUSE</button>
+                <button class="unit-status-option" data-status="in-repair" id="set-status-technical" type="button">RETURN TO TECHNICAL</button>
+                <button class="unit-status-option" data-status="for-replacement" id="set-status-replacement" type="button">FOR REPLACEMENT</button>
+                <button class="unit-status-option" data-status="for-warehouse" id="set-status-for-warehouse" type="button">FOR WAREHOUSE</button>
+                <button class="unit-status-option" data-status="pull-out" id="set-status-pull-out" type="button">PULL OUT</button>
+              </div>
+            </div>
+            <button class="unit-action-button unit-action-primary" id="transfer-unit-out" type="button" hidden>TRANSFER OUT</button>
+          </div>
+          <div class="unit-dialog-footer">END OF RECORD <span>MB / DATABASE</span></div>
+        </div>
+      </dialog>
+
+      <dialog class="unit-dialog" id="unit-takeover-dialog" aria-labelledby="unit-takeover-dialog-title">
+        <div class="unit-dialog-frame">
+          <div class="unit-dialog-topline">
+            <span>WORKSTATION / TAKEOVER</span>
+            <button class="unit-dialog-close" id="close-unit-takeover-dialog" type="button" aria-label="Close takeover request">CLOSE <span aria-hidden="true">×</span></button>
+          </div>
+          <div class="unit-dialog-heading">
+            <div class="eyebrow">MOTHERBOX / WORK HANDOFF</div>
+            <h2 id="unit-takeover-dialog-title">Request takeover<span>.</span></h2>
+            <div class="unit-dialog-subtitle" id="unit-takeover-dialog-subtitle"></div>
+          </div>
+          <form id="unit-takeover-dialog-form" class="unit-takeover-dialog-form">
+            <label for="unit-takeover-reason">
+              <span>REASON</span>
+              <textarea id="unit-takeover-reason" maxlength="500" rows="4" required placeholder="Why should this work be taken over?"></textarea>
+            </label>
+            <p class="unit-action-feedback" id="unit-takeover-dialog-feedback" role="status" aria-live="polite"></p>
+            <div class="unit-takeover-dialog-actions">
+              <button class="unit-action-button" id="cancel-unit-takeover-dialog" type="button">CANCEL</button>
+              <button class="unit-action-button unit-action-primary" id="submit-unit-takeover" type="submit">REQUEST TAKEOVER</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <dialog class="unit-dialog repair-records-dialog" id="repair-records-dialog" aria-labelledby="repair-records-title">
+        <div class="unit-dialog-frame">
+          <div class="unit-dialog-topline">
+            <span>TECHNICAL SERVICE / HISTORY</span>
+            <button class="unit-dialog-close" id="close-repair-records" type="button" aria-label="Close repair records">CLOSE <span aria-hidden="true">×</span></button>
+          </div>
+          <div class="unit-dialog-heading">
+            <div class="eyebrow">MOTHERBOX / REPAIR ARCHIVE</div>
+            <h2 id="repair-records-title">Repair records<span>.</span></h2>
+            <div class="unit-dialog-subtitle" id="repair-records-subtitle"></div>
+          </div>
+          <section class="repair-record-list" id="repair-record-list" aria-live="polite"></section>
+          <p class="repair-record-sync" id="repair-record-sync" role="status" aria-live="polite"></p>
+          <div class="unit-dialog-footer">END OF REPAIR HISTORY <span>MB / ARCHIVE</span></div>
+        </div>
+      </dialog>
+
+      <footer class="bottomline">
+        <span>MOTHERBOX // WORKSTATION</span>
+        <span>LIVE DATA REFRESHES EVERY 15 SECONDS</span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

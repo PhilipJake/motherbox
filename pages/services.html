@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d12">
+  <meta name="description" content="Track technician services and release-based commissions.">
+  <title>Services — MotherBox Repair Operations</title>
+  <link rel="icon" type="image/png" href="../assets/motherbox-icon.png">
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/config.js" defer></script>
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <iframe class="sheets-bridge" id="sheets-bridge" title="Private Google Sheets connection" aria-hidden="true" tabindex="-1"></iframe>
+
+  <div class="shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="brand-mark" href="../index.html" aria-label="MotherBox home">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="m8 9.5 4-2.2 4 2.2v5l-4 2.2-4-2.2v-5Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M12 7.3v9.4M8 9.5l8 5m0-5-8 5" stroke="currentColor" stroke-width=".8" opacity=".7"/>
+        </svg>
+      </a>
+      <nav class="rail-nav" id="rail-nav" aria-label="Dashboard">
+        <a class="rail-link" href="dashboard.html" aria-label="Overview">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="6" height="6" stroke="currentColor"/><rect x="14" y="4" width="6" height="6" stroke="currentColor"/><rect x="4" y="14" width="6" height="6" stroke="currentColor"/><rect x="14" y="14" width="6" height="6" stroke="currentColor"/></svg>
+          <span>Overview</span>
+        </a>
+        <a class="rail-link" href="units.html" aria-label="WorkStation">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.2 6.1a4.1 4.1 0 0 0-5.3 5.3l-5 5a2 2 0 0 0 2.8 2.8l5-5a4.1 4.1 0 0 0 5.3-5.3l-2.6 2.6-2.8-.8-.8-2.8 3.4-1.8Z" stroke="currentColor" stroke-linejoin="round"/><path d="m17.5 4.5 2 2" stroke="currentColor"/></svg>
+          <span>WorkStation</span>
+        </a>
+        <a class="rail-link" href="services.html" aria-current="page" aria-label="Services">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h5M8 15h8" stroke="currentColor" stroke-linecap="square"/></svg>
+          <span>Services</span>
+        </a>
+      </nav>
+      <button class="rail-toggle" id="rail-toggle" type="button" aria-label="Expand navigation" aria-expanded="false" aria-controls="rail-nav">
+        <svg viewBox="0 0 16 24" fill="none" aria-hidden="true"><path d="M3 5v14" stroke="currentColor" stroke-width="1.4" opacity=".55"/><path d="m7 8 5 4-5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="rail-bottom" aria-label="System ready">
+        <i class="rail-dot" aria-hidden="true"></i>
+        <span>SYS READY</span>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="wordmark">MOTHERBOX <span>REPAIR OPERATIONS</span></div>
+        <div class="top-meta">
+          <span class="live-state"><i class="status-dot" aria-hidden="true"></i> SYSTEM ONLINE</span>
+          <span id="account-name"></span>
+          <button class="sign-out" id="sign-out" type="button">SIGN OUT</button>
+          <span>V 1.0</span>
+        </div>
+      </header>
+
+      <section class="services-heading" aria-labelledby="page-title">
+        <div class="services-intro">
+          <div class="eyebrow">MOTHERBOX / TECH-A SERVICES</div>
+          <h1 id="page-title">Service ledger<span>.</span></h1>
+          <p class="hero-copy">Every completed job, every payment, and every technician commission—kept in one live record.</p>
+        </div>
+        <div class="services-hero-actions">
+          <div class="services-session-chip"><i class="rail-dot" aria-hidden="true"></i><span id="services-technician">TECHNICIAN / SYNCING</span></div>
+          <button class="launch units-add-button" id="open-service-form" type="button">
+            <span>ADD SERVICE</span><span aria-hidden="true">+</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="services-status" id="services-status" role="status" aria-live="polite">CONNECTING TO GOOGLE SHEETS</div>
+
+      <section class="services-metrics" aria-label="Service and commission totals">
+        <article class="services-metric">
+          <span class="services-metric-label">SERVICE VALUE</span>
+          <strong id="services-value">—</strong>
+          <span class="services-metric-foot">ALL RECORDED SERVICE PAYMENTS</span>
+        </article>
+        <article class="services-metric">
+          <span class="services-metric-label">PENDING COMMISSION</span>
+          <strong id="services-pending-commission">—</strong>
+          <span class="services-metric-foot">ESTIMATED / NOT YET RELEASED</span>
+        </article>
+        <article class="services-metric">
+          <span class="services-metric-label">COMMISSION EARNED</span>
+          <strong id="services-earned-commission">—</strong>
+          <span class="services-metric-foot">RELEASED SERVICES</span>
+        </article>
+      </section>
+
+      <section class="services-section technician-commission-section" aria-labelledby="technician-commission-title">
+        <div class="services-section-heading">
+          <div>
+            <div class="section-kicker">01 / EARNINGS BY TECHNICIAN</div>
+            <h2 id="technician-commission-title">Commission by technician</h2>
+          </div>
+          <span class="module-tag">30% / RELEASED UNITS</span>
+        </div>
+        <div class="technician-commission-grid" id="technician-commission-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="services-section" aria-labelledby="service-register-title">
+        <div class="services-section-heading">
+          <div>
+            <div class="section-kicker">02 / SERVICE RECORDS</div>
+            <h2 id="service-register-title">Services</h2>
+          </div>
+          <div class="service-export-actions">
+            <button class="unit-action-button unit-action-primary" id="export-services-pdf" type="button" disabled>EXPORT PDF</button>
+          </div>
+        </div>
+        <div class="service-filters" aria-label="Search and filter services">
+          <label class="service-filter-field service-search-field">
+            <span>SEARCH</span>
+            <input id="service-search" type="search" placeholder="Code, client, unit, or branch">
+          </label>
+          <label class="service-filter-field">
+            <span>STATUS</span>
+            <select id="service-status-filter">
+              <option value="">All statuses</option>
+              <option>In Repair</option>
+              <option>Ready for Release</option>
+              <option>Released</option>
+            </select>
+          </label>
+          <label class="service-filter-field">
+            <span>TECHNICIAN</span>
+            <select id="service-technician-filter">
+              <option value="">All technicians</option>
+            </select>
+          </label>
+          <label class="service-filter-field">
+            <span>FROM</span>
+            <input id="service-date-from" type="date">
+          </label>
+          <label class="service-filter-field">
+            <span>TO</span>
+            <input id="service-date-to" type="date">
+          </label>
+        </div>
+        <div class="service-export-status" id="service-export-status" role="status" aria-live="polite"></div>
+        <div class="service-filter-summary" id="service-filter-summary" role="status" aria-live="polite"></div>
+        <div class="service-card-grid" id="service-card-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="services-section commission-section" aria-labelledby="commission-title">
+        <div class="services-section-heading">
+          <div>
+            <div class="section-kicker">03 / RELEASED WORK</div>
+            <h2 id="commission-title">Available commissions</h2>
+          </div>
+          <span class="module-tag">30% / PAYMENT</span>
+        </div>
+        <div class="commission-request-toolbar">
+          <p id="commission-request-status" role="status" aria-live="polite">
+            Select your released commissions to request a payout. Requested records stay in the ledger.
+          </p>
+          <button class="unit-action-button unit-action-primary" id="request-commission-payout" type="button" disabled>
+            REQUEST SELECTED PAYOUT
+          </button>
+        </div>
+        <div class="commission-list" id="commission-list" aria-live="polite"></div>
+      </section>
+
+      <section class="services-section payout-requests-section" id="commission-payout-requests" aria-labelledby="commission-payout-requests-title" hidden>
+        <div class="services-section-heading">
+          <div>
+            <div class="section-kicker">04 / MANAGEMENT</div>
+            <h2 id="commission-payout-requests-title">Payout requests</h2>
+          </div>
+          <span class="module-tag">ADMIN / REQUEST TRACKING</span>
+        </div>
+        <div class="payout-request-list" id="commission-payout-request-list" aria-live="polite"></div>
+      </section>
+
+      <footer class="bottomline">
+        <span>MOTHERBOX // TECH-A SERVICES</span>
+        <span>ESTIMATED COMMISSION IS PENDING UNTIL RELEASE</span>
+      </footer>
+    </main>
+
+  <dialog class="unit-dialog service-entry-dialog" id="service-form-dialog" aria-labelledby="service-form-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span id="service-form-overline">NEW TECH-A SERVICE RECORD</span>
+        <button class="unit-dialog-close" id="close-service-form" type="button" aria-label="Close service form">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="unit-dialog-heading">
+        <div class="eyebrow">MOTHERBOX / SERVICE ENTRY</div>
+        <h2 id="service-form-title">Log a service<span>.</span></h2>
+        <div class="unit-dialog-subtitle" id="service-form-subtitle">Enter the intake details. Service Done and Payment are collected when the technician marks the service ready for release.</div>
+      </div>
+      <form class="unit-form service-form" id="service-form">
+        <label class="unit-form-field"><span>Code <b>*</b></span><input name="Code" maxlength="100" required></label>
+        <label class="unit-form-field"><span>Branch <b>*</b></span><input name="Branch" maxlength="200" required></label>
+        <label class="unit-form-field"><span>Client Name <b>*</b></span><input name="Client Name" maxlength="200" required></label>
+        <label class="unit-form-field"><span>Unit <b>*</b></span><input name="Unit" maxlength="200" required></label>
+        <label class="unit-form-field service-form-wide"><span>Issue <b>*</b></span><textarea name="Issue" maxlength="2000" rows="2" required></textarea></label>
+        <label class="unit-form-field service-form-wide" data-service-completion hidden><span>Service Done <b>*</b></span><textarea name="Service Done" maxlength="5000" rows="3"></textarea></label>
+        <label class="unit-form-field">
+          <span>Initial Status</span>
+          <select name="Status" required>
+            <option value="In Repair">In Repair</option>
+            <option value="Ready for Release">Ready for Release</option>
+            <option value="Released">Released</option>
+          </select>
+        </label>
+        <label class="unit-form-field" data-service-completion hidden><span>Payment <b>*</b></span><input name="Payment" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal"></label>
+        <label class="unit-form-field service-technician-field" id="service-technician-field" hidden>
+          <span>Technician <b>*</b></span>
+          <select name="Technician" id="service-technician" required></select>
+        </label>
+        <p class="unit-form-feedback service-form-feedback" id="service-form-feedback" role="status" aria-live="polite"></p>
+        <div class="unit-form-actions"><button class="unit-form-submit" type="submit">REVIEW DETAILS</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog class="unit-dialog ready-service-dialog" id="ready-service-dialog" aria-labelledby="ready-service-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span>READY FOR RELEASE / SERVICE DETAILS</span>
+        <button class="unit-dialog-close" id="close-ready-service" type="button" aria-label="Close ready for release form">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="unit-dialog-heading">
+        <div class="eyebrow">MOTHERBOX / COMPLETION DETAILS</div>
+        <h2 id="ready-service-title">Complete the service<span>.</span></h2>
+        <div class="unit-dialog-subtitle">Record the work done and payment before marking this service ready for release.</div>
+      </div>
+      <form class="unit-form service-form" id="ready-service-form">
+        <label class="unit-form-field service-form-wide">
+          <span>Service Done <b>*</b></span>
+          <textarea name="Service Done" maxlength="5000" rows="4" required></textarea>
+        </label>
+        <label class="unit-form-field">
+          <span>Payment <b>*</b></span>
+          <input name="Payment" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" required>
+        </label>
+        <p class="unit-form-feedback service-form-feedback" id="ready-service-feedback" role="status" aria-live="polite"></p>
+        <div class="unit-form-actions">
+          <button class="unit-action-button" id="cancel-ready-service" type="button">CANCEL</button>
+          <button class="unit-form-submit" id="confirm-ready-service" type="submit">SAVE &amp; MARK READY</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog class="unit-dialog service-confirm-dialog" id="service-confirm-dialog" aria-labelledby="service-confirm-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span>VERIFY SERVICE ENTRY</span>
+        <button class="unit-dialog-close" id="close-service-confirm" type="button" aria-label="Close confirmation">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="unit-dialog-heading">
+        <div class="eyebrow">MOTHERBOX / CONFIRMATION</div>
+        <h2 id="service-confirm-title">Confirm details<span>.</span></h2>
+        <div class="unit-dialog-subtitle" id="service-confirm-subtitle">Check that every detail is correct before saving to the Services sheet.</div>
+      </div>
+      <dl class="unit-card-details service-review-details" id="service-review-details"></dl>
+      <div class="service-review-commission">
+        <span>TECHNICIAN SHARE / 30%</span>
+        <strong id="service-review-commission">—</strong>
+        <small id="service-review-commission-note">ESTIMATED UNTIL STATUS IS RELEASED</small>
+      </div>
+      <p class="unit-form-feedback" id="service-confirm-feedback" role="status" aria-live="polite"></p>
+      <div class="service-review-actions">
+        <button class="unit-action-button" id="edit-service-details" type="button">EDIT DETAILS</button>
+        <button class="unit-action-button unit-action-primary" id="confirm-service-save" type="button">CONFIRM &amp; SAVE</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="unit-dialog release-confirm-dialog" id="release-confirm-dialog" aria-labelledby="release-confirm-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span>RELEASE STATUS / CONFIRMATION</span>
+        <button class="unit-dialog-close" id="close-release-confirm" type="button" aria-label="Close release confirmation">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="unit-dialog-heading">
+        <div class="eyebrow">MOTHERBOX / RELEASE AUTHORIZATION</div>
+        <h2 id="release-confirm-title">Confirm unit release<span>.</span></h2>
+        <div class="unit-dialog-subtitle" id="release-confirm-code">VERIFY THE SERVICE RECORD BEFORE CREDITING COMMISSION</div>
+      </div>
+      <div class="release-confirm-summary">
+        <div>
+          <span>SERVICE CODE</span>
+          <strong id="release-confirm-service-code">—</strong>
+        </div>
+        <div>
+          <span>TECHNICIAN</span>
+          <strong id="release-confirm-technician">—</strong>
+        </div>
+        <div class="release-confirm-commission">
+          <span>COMMISSION TO CREDIT / 30%</span>
+          <strong id="release-confirm-commission">—</strong>
+        </div>
+      </div>
+      <p class="unit-form-feedback release-confirm-feedback" id="release-confirm-feedback" role="status" aria-live="polite"></p>
+      <div class="release-confirm-actions">
+        <button class="unit-action-button" id="cancel-release-confirm" type="button">CANCEL</button>
+        <button class="unit-action-button unit-action-primary" id="confirm-release" type="button">CONFIRM RELEASE</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="unit-dialog commission-request-dialog" id="commission-request-dialog" aria-labelledby="commission-request-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span>PAYOUT REQUEST / REVIEW</span>
+        <button class="unit-dialog-close" id="close-commission-request" type="button" aria-label="Close payout request confirmation">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="unit-dialog-heading">
+        <div class="eyebrow">MOTHERBOX / PAYOUT AUTHORIZATION</div>
+        <h2 id="commission-request-title">Review payout<span>.</span></h2>
+        <div class="unit-dialog-subtitle">Confirm the selected commissions before sending this payout request.</div>
+      </div>
+      <div class="commission-request-review">
+        <div class="commission-request-review-item">
+          <span>COMMISSIONS</span>
+          <strong id="commission-request-review-count">—</strong>
+        </div>
+        <div class="commission-request-review-item">
+          <span>TECHNICIANS</span>
+          <strong id="commission-request-review-technician-count">—</strong>
+        </div>
+        <div class="commission-request-review-total">
+          <span>TOTAL PAYOUT</span>
+          <strong id="commission-request-review-total">—</strong>
+        </div>
+        <p id="commission-request-review-technicians"></p>
+      </div>
+      <p class="commission-request-dialog-note">Requested commissions remain in the service ledger and cannot be requested again.</p>
+      <p class="unit-form-feedback commission-request-dialog-feedback" id="commission-request-dialog-feedback" role="status" aria-live="polite"></p>
+      <div class="commission-request-dialog-actions">
+        <button class="unit-action-button" id="cancel-commission-request" type="button">CANCEL</button>
+        <button class="unit-action-button unit-action-primary" id="confirm-commission-request" type="button">SUBMIT PAYOUT REQUEST</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="unit-dialog commission-payout-release-dialog" id="commission-payout-release-dialog" aria-labelledby="commission-payout-release-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span>PAYOUT RELEASE / CONFIRMATION</span>
+        <button class="unit-dialog-close" id="close-commission-payout-release" type="button" aria-label="Close payout release confirmation">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="unit-dialog-heading">
+        <div class="eyebrow">MOTHERBOX / MANAGEMENT PAYOUT</div>
+        <h2 id="commission-payout-release-title">Release payout<span>.</span></h2>
+        <div class="unit-dialog-subtitle">Confirm the payment has been released to the selected technicians.</div>
+      </div>
+      <div class="release-confirm-summary">
+        <div>
+          <span>REQUEST ID</span>
+          <strong id="commission-payout-release-id">—</strong>
+        </div>
+        <div>
+          <span>COMMISSIONS</span>
+          <strong id="commission-payout-release-count">—</strong>
+        </div>
+        <div class="release-confirm-commission">
+          <span>TOTAL PAYOUT</span>
+          <strong id="commission-payout-release-amount">—</strong>
+        </div>
+      </div>
+      <div class="release-confirm-technicians" id="commission-payout-release-technicians" aria-live="polite"></div>
+      <p class="unit-form-feedback release-confirm-feedback" id="commission-payout-release-feedback" role="status" aria-live="polite"></p>
+      <div class="release-confirm-actions">
+        <button class="unit-action-button" id="cancel-commission-payout-release" type="button">CANCEL</button>
+        <button class="unit-action-button unit-action-primary" id="confirm-commission-payout-release" type="button">CONFIRM PAYOUT RELEASE</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="unit-dialog commission-pdf-dialog" id="commission-pdf-dialog" aria-labelledby="commission-pdf-title">
+    <div class="unit-dialog-frame">
+      <div class="unit-dialog-topline">
+        <span>TECHNICIAN SERVICES / PDF PREVIEW</span>
+        <button class="unit-dialog-close" id="close-commission-pdf" type="button" aria-label="Close payout PDF preview">CLOSE <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="commission-pdf-heading">
+        <div>
+          <div class="eyebrow">MOTHERBOX / COMMISSION PAYOUT</div>
+          <h2 id="commission-pdf-title">Payout request<span>.</span></h2>
+        </div>
+        <button class="unit-action-button unit-action-primary" id="download-commission-pdf" type="button" disabled>DOWNLOAD PDF</button>
+      </div>
+      <iframe class="commission-pdf-preview" id="commission-pdf-preview" title="Commission payout request PDF preview"></iframe>
+    </div>
+  </dialog>
+  </div>
+</body>
+</html>

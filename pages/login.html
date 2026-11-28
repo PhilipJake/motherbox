@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d12">
+  <meta name="description" content="Sign in to the MotherBox repair operations dashboard.">
+  <title>Sign in — MotherBox Repair Operations</title>
+  <link rel="icon" type="image/png" href="../assets/motherbox-icon.png">
+  <script>
+    const loginQuery = new URLSearchParams(window.location.search);
+    if ([...loginQuery.keys()].some(key => key.toLowerCase() === 'password')) {
+      window.history.replaceState(null, '', window.location.pathname);
+      window.sessionStorage.setItem('motherbox-password-was-in-url', 'true');
+    }
+  </script>
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/config.js" defer></script>
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <section class="auth-screen" id="auth-screen" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <form class="auth-card" id="auth-form" method="post" action="login.html" onsubmit="return false">
+      <a class="brand-mark auth-brand" href="../index.html" aria-label="MotherBox home">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="m8 9.5 4-2.2 4 2.2v5l-4 2.2-4-2.2v-5Z" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M12 7.3v9.4M8 9.5l8 5m0-5-8 5" stroke="currentColor" stroke-width=".8" opacity=".7"/>
+        </svg>
+      </a>
+      <div class="eyebrow">MOTHERBOX / SECURE ACCESS</div>
+      <h1 id="auth-title">Sign in<span>.</span></h1>
+      <p class="auth-copy">Use the username and password provided by your administrator.</p>
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" minlength="4" required>
+      <button class="auth-submit" id="login-button" type="submit">SIGN IN</button>
+      <p class="auth-feedback" id="auth-feedback" role="status" aria-live="polite"></p>
+      <p class="auth-foot">ACCOUNTS ARE CREATED BY AN ADMINISTRATOR</p>
+    </form>
+  </section>
+  <iframe class="sheets-bridge" id="sheets-bridge" title="Private Google Sheets connection" aria-hidden="true" tabindex="-1"></iframe>
+</body>
+</html>
