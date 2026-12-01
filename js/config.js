@@ -1,3 +1,3 @@
 window.MOTHERBOX_CONFIG = {
-  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwMLJc9mkNWvURcEKaT15j1dlB3FlTtQUH-vjvHmyDYh_MYOOXqxbvEt_gv7ECwaGai/exec',
+  appsScriptUrl: 'https://script.google.com/macros/s/AKfycby5DL995JGLto2K0I3EM6V-0-x9RfWJS4-FY8A_fYfixKI9GTZ8ggpEZb5Ix94XONWW/exec',
 };

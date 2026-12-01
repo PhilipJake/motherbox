@@ -6,6 +6,8 @@ const ACTIVITY_LOG_SHEET = 'Activity Log';
 const SERVICES_SHEET = 'Services';
 const UNIT_TAKEOVER_SHEET = 'Takeover Requests';
 const WAREHOUSE_TECHNICIAN_USERNAME = 'warehouse';
+const DEFAULT_COMMISSION_RATE_PERCENT = 30;
+const COMMISSION_RATE_PROPERTY = 'motherbox.commissionRatePercent';
 const ACTIVITY_LOG_HEADERS = ['Timestamp', 'User', 'Action', 'Code', 'Client', 'Details'];
 const UNIT_TAKEOVER_HEADERS = [
   'Requested At',
@@ -143,6 +145,8 @@ function apiDispatch(action, payload) {
   if (action === 'loginVerify') return loginVerify_(payload);
   if (action === 'adminLogin') return adminLogin_(payload);
   if (action === 'adminAccounts') return getAdminAccounts_(payload);
+  if (action === 'adminCommissionRate') return getAdminCommissionRate_(payload);
+  if (action === 'adminSaveCommissionRate') return saveAdminCommissionRate_(payload);
   if (action === 'adminSaveAccount') return saveAdminAccount_(payload);
   if (action === 'adminDeactivateAccount') return deactivateAdminAccount_(payload);
   if (action === 'logout') return logout_(payload);
@@ -310,6 +314,42 @@ function getAdminAccounts_(payload) {
       createdAt: String(row[context.createdColumn] || ''),
       role: String(row[context.roleColumn] || 'User').trim(),
     }));
+}
+
+function getAdminCommissionRate_(payload) {
+  getAdminAccountContext_(payload && payload.token);
+  return { rate: getCommissionRate_() };
+}
+
+function saveAdminCommissionRate_(payload) {
+  const rate = payload && payload.rate;
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new Error('Commission rate must be a number from 0 to 100.');
+  }
+
+  const token = payload && payload.token;
+  getAdminAccountContext_(token);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('Another setting is being changed. Please try again.');
+  try {
+    const context = getAdminAccountContext_(token);
+    const previousRate = getCommissionRate_();
+    PropertiesService.getScriptProperties()
+      .setProperty(COMMISSION_RATE_PROPERTY, String(rate));
+    if (previousRate !== rate) {
+      logActivity_(
+        SpreadsheetApp.openById(SPREADSHEET_ID),
+        context.username,
+        'Commission rate updated',
+        '',
+        '',
+        'Commission rate changed from ' + previousRate + '% to ' + rate + '%'
+      );
+    }
+    return { rate: rate };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function saveAdminAccount_(payload) {
@@ -3138,6 +3178,7 @@ function getServices_(payload) {
   const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
   const context = getServiceAccountContext_(payload && payload.token, spreadsheet);
   const allServices = getCachedServices_(spreadsheet, false);
+  const commissionRate = getCommissionRate_();
 
   const technicianByUsername = new Map(context.technicians.map(technician => [
     technician.username,
@@ -3162,7 +3203,7 @@ function getServices_(payload) {
       technician: technician ? technician.name : service.technicianFallback || technicianUsername,
       technicianUsername: technicianUsername,
       technicianColor: technician ? technician.color : TECHNICIAN_COLORS[0],
-      commission: calculateServiceCommission_(service),
+      commission: calculateServiceCommission_(service, commissionRate),
       commissionRequestId: service.commissionRequestId,
       commissionRequestStatus: service.commissionRequestStatus,
       commissionRequestedAt: service.commissionRequestedAt,
@@ -3400,6 +3441,7 @@ function requestCommissionPayout_(payload) {
     }
 
     const services = getCachedServices_(spreadsheet, true);
+    const commissionRate = getCommissionRate_();
     const selectedServices = uniqueRows.map((rowNumber, index) => {
       const service = services.find(item => item.rowNumber === rowNumber);
       const expectedCode = expectedCodes === undefined
@@ -3423,7 +3465,7 @@ function requestCommissionPayout_(payload) {
         unavailableReason = 'its Services row says "' +
           (service.serviceStatus || 'blank') + '" and its effective status is "' +
           service.status + '"';
-      } else if (calculateServiceCommission_(service) <= 0) {
+      } else if (calculateServiceCommission_(service, commissionRate) <= 0) {
         unavailableReason = 'its recorded commission is zero';
       } else if (service.commissionRequestId || service.commissionRequestStatus) {
         unavailableReason = 'a payout request is already recorded';
@@ -3441,7 +3483,7 @@ function requestCommissionPayout_(payload) {
         );
       }
       return Object.assign({}, service, {
-        commission: calculateServiceCommission_(service),
+        commission: calculateServiceCommission_(service, commissionRate),
       });
     });
 
@@ -3626,14 +3668,31 @@ function ensureServiceHeaders_(sheet) {
   }
 }
 
-function calculateServiceCommission_(service) {
+function calculateServiceCommission_(service, commissionRate) {
   if (!service ||
       String(service.status || '').trim().toLowerCase() !== 'released' ||
       service.technicianUsername === WAREHOUSE_TECHNICIAN_USERNAME) {
     return 0;
   }
   const payment = Number(service.payment);
-  return Number.isFinite(payment) ? Math.round(payment * 30) / 100 : 0;
+  return calculatePaymentCommission_(payment, commissionRate);
+}
+
+function calculatePaymentCommission_(payment, commissionRate) {
+  return Number.isFinite(payment)
+    ? Math.round(payment * commissionRate) / 100
+    : 0;
+}
+
+function getCommissionRate_() {
+  const storedRate = PropertiesService.getScriptProperties()
+    .getProperty(COMMISSION_RATE_PROPERTY);
+  if (storedRate === null || storedRate === '') return DEFAULT_COMMISSION_RATE_PERCENT;
+  const rate = Number(storedRate);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new Error('The saved commission rate is invalid. Set it again in the standalone app.');
+  }
+  return rate;
 }
 
 function createService_(payload) {
@@ -4141,6 +4200,7 @@ function releaseService_(payload) {
     if (!Number.isFinite(payment) || payment < 0) {
       throw new Error('The service payment is invalid. Correct it in Services and try again.');
     }
+    const commissionRate = getCommissionRate_();
     const releasedAt = new Date();
     sheet.getRange(rowNumber, column('Status') + 1).setValue('Released');
     sheet.getRange(rowNumber, column('Released At') + 1)
@@ -4153,7 +4213,7 @@ function releaseService_(payload) {
       code,
       clientName,
       'Technician: ' + String(row[column('Technician')] || technicianUsername) +
-        '; commission credited: ' + Math.round(payment * 30) / 100
+        '; commission credited: ' + calculatePaymentCommission_(payment, commissionRate)
     );
     invalidateServicesCache_();
     return { released: true, code: code };

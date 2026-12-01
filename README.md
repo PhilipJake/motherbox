@@ -102,7 +102,7 @@ The Services page is backed by the `Services` worksheet.
 - Technicians can record services for their own account; administrators can select any active technician.
 - New services begin as `In Repair`. Service Done and Payment are required before a service can move to `Ready for Release` or be released.
 - Service records can be searched and filtered by code, client, unit, branch, status, technician, and recorded date.
-- Commission is 30% of Payment and is counted as earned only after the associated unit is released.
+- Commission is calculated using the administrator-configured percentage (30% by default) and is counted as earned only after the associated unit is released. Administrators can update the rate in the standalone MotherBox application; changes apply to all services, including existing records. Commission amounts already recorded in payout requests remain historical.
 - Commission by technician shows the amount available to request and total earned from all released services, including commissions already requested or paid out. Pending commission is shown separately.
 - Eligible released commissions can be submitted as a payout request. Requested commissions leave the available list, while the service record and request history remain in the spreadsheet.
 - Each request has a persistent ID and a PDF preview with per-technician subtotals. Administrators can release the payout; the release is recorded in the Services worksheet and Activity Log.
