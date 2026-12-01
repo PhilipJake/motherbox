@@ -1855,10 +1855,15 @@
         const technicianServices = result.services.filter(service =>
           service.technicianUsername === technician.username
         );
-        const releasedCount = technicianServices.filter(service => service.released).length;
+        const availableServices = technicianServices.filter(service =>
+          service.released && !service.commissionRequested && service.commission > 0
+        );
         const pendingServices = technicianServices.filter(commissionIsPending);
         const pendingCount = pendingServices.length;
-        const earnedCommission = technicianServices.reduce((total, service) =>
+        const earnedCommission = technicianServices
+          .filter(service => service.released)
+          .reduce((total, service) => total + service.commission, 0);
+        const availableCommission = availableServices.reduce((total, service) =>
           total + service.commission, 0
         );
         const pendingCommission = pendingServices.reduce((total, service) =>
@@ -1873,12 +1878,19 @@
         header.append(makeTechnicianTag(technician.name || technician.username, technician.color));
         const amountLabel = document.createElement('span');
         amountLabel.className = 'technician-commission-label';
-        amountLabel.textContent = 'EARNED';
+        amountLabel.textContent = 'AVAILABLE TO REQUEST';
         const amount = document.createElement('strong');
         amount.className = 'technician-commission-amount';
-        amount.textContent = formatServiceCurrency(earnedCommission);
+        amount.textContent = formatServiceCurrency(availableCommission);
+        const earned = document.createElement('div');
+        earned.className = 'technician-commission-detail';
+        const earnedLabel = document.createElement('span');
+        earnedLabel.textContent = 'TOTAL EARNED';
+        const earnedAmount = document.createElement('strong');
+        earnedAmount.textContent = formatServiceCurrency(earnedCommission);
+        earned.append(earnedLabel, earnedAmount);
         const pending = document.createElement('div');
-        pending.className = 'technician-commission-pending';
+        pending.className = 'technician-commission-detail';
         const pendingLabel = document.createElement('span');
         pendingLabel.textContent = 'PENDING / EST.';
         const pendingAmount = document.createElement('strong');
@@ -1886,8 +1898,8 @@
         pending.append(pendingLabel, pendingAmount);
         const activity = document.createElement('span');
         activity.className = 'technician-commission-activity';
-        activity.textContent = releasedCount + ' RELEASED / ' + pendingCount + ' PENDING';
-        card.append(header, amountLabel, amount, pending, activity);
+        activity.textContent = availableServices.length + ' AVAILABLE / ' + pendingCount + ' PENDING';
+        card.append(header, amountLabel, amount, earned, pending, activity);
         return card;
       });
       const grid = document.getElementById('technician-commission-grid');

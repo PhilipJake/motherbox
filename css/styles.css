@@ -2061,7 +2061,7 @@
       white-space: nowrap;
     }
     .technician-commission-activity { grid-column: 1 / -1; color: var(--muted); font: 9px var(--mono); letter-spacing: .04em; }
-    .technician-commission-pending {
+    .technician-commission-detail {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
@@ -2071,7 +2071,7 @@
       font: 9px var(--mono);
       letter-spacing: .04em;
     }
-    .technician-commission-pending strong {
+    .technician-commission-detail strong {
       color: var(--text);
       font-size: 11px;
       font-weight: 400;

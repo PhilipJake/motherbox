@@ -103,6 +103,7 @@ The Services page is backed by the `Services` worksheet.
 - New services begin as `In Repair`. Service Done and Payment are required before a service can move to `Ready for Release` or be released.
 - Service records can be searched and filtered by code, client, unit, branch, status, technician, and recorded date.
 - Commission is 30% of Payment and is counted as earned only after the associated unit is released.
+- Commission by technician shows the amount available to request and total earned from all released services, including commissions already requested or paid out. Pending commission is shown separately.
 - Eligible released commissions can be submitted as a payout request. Requested commissions leave the available list, while the service record and request history remain in the spreadsheet.
 - Each request has a persistent ID and a PDF preview with per-technician subtotals. Administrators can release the payout; the release is recorded in the Services worksheet and Activity Log.
 - After payout release, the associated services remain in the worksheet and request history but are hidden from the active Services list and Available Commissions.
