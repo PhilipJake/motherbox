@@ -2485,8 +2485,8 @@ function markUnitPullOut_(payload) {
     const rowNumber = findUnitRow_(sheet, codeIndex, code);
     const statusCell = sheet.getRange(rowNumber, statusIndex + 1);
     const currentStatus = String(statusCell.getDisplayValue()).trim();
-    if (!['In Repair', 'Ready for Release', 'Pull Out'].includes(currentStatus)) {
-      throw new Error('Only units In Repair or Ready for Release can be marked Pull Out.');
+    if (!['In Repair', 'Ready for Release', 'For Warehouse', 'Pull Out'].includes(currentStatus)) {
+      throw new Error('Only units In Repair, Ready for Release, or For Warehouse can be marked Pull Out.');
     }
     if (currentStatus === 'Pull Out') {
       return { status: 'Pull Out', code: code, unit: getUnitSnapshot_(sheet, rowNumber) };

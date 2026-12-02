@@ -73,22 +73,14 @@
       <section class="metrics" aria-label="Repair data overview">
         <div class="metric">
           <div class="metric-label">Active repairs</div>
-          <div class="metric-number pending">—</div>
+          <div class="metric-number pending" id="active-repairs-count">—</div>
           <div class="metric-foot">WAITING FOR LIVE DATA</div>
         </div>
         <div class="metric">
           <div class="metric-label">Ready for release</div>
-          <div class="metric-number pending">—</div>
+          <div class="metric-number pending" id="ready-for-release-count">—</div>
           <div class="metric-foot">WAITING FOR LIVE DATA</div>
         </div>
-        <div class="metric">
-          <div class="metric-label">Last data sync</div>
-          <div class="metric-number pending">—</div>
-          <div class="metric-foot">SHEETS CONNECTION NOT CONFIGURED</div>
-        </div>
-      </section>
-
-      <section class="metrics metrics-disposition" aria-label="Warehouse, pull-out, and release tracking">
         <div class="metric">
           <div class="metric-label">At warehouse</div>
           <div class="metric-number pending" id="warehouse-count">—</div>
@@ -104,9 +96,6 @@
           <div class="metric-number pending" id="released-count">—</div>
           <div class="metric-foot" id="released-foot">WAITING FOR LIVE DATA</div>
         </div>
-      </section>
-
-      <section class="metrics" aria-label="Follow-up tracking">
         <div class="metric">
           <div class="metric-label">Overdue follow-ups</div>
           <div class="metric-number pending" id="overdue-follow-ups-count">—</div>
@@ -141,6 +130,10 @@
           <div class="connection-state"><i class="status-dot" aria-hidden="true"></i> AWAITING CONFIGURATION</div>
           <p class="connection-copy">The live data bridge is not connected yet. A Google Apps Script web app endpoint will be added when the backend module is set up.</p>
           <div class="endpoint">ENDPOINT&nbsp;&nbsp; / / &nbsp;&nbsp;NOT CONFIGURED</div>
+          <div class="connection-sync">
+            <span class="connection-sync-label">LAST DATA SYNC</span>
+            <time class="connection-sync-value pending" id="last-data-sync">—</time>
+          </div>
         </section>
       </div>
 

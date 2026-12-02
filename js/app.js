@@ -622,16 +622,11 @@
     if (!document.querySelector('.connection-state')) return;
     const metrics = document.querySelectorAll('.metric-number');
     const feet = document.querySelectorAll('.metric-foot');
-    metrics[0].textContent = String(data.activeRepairs);
-    metrics[1].textContent = String(data.readyForRelease);
-    metrics[2].textContent = new Date(data.lastSync).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    document.getElementById('active-repairs-count').textContent = String(data.activeRepairs);
+    document.getElementById('ready-for-release-count').textContent = String(data.readyForRelease);
     metrics.forEach(metric => metric.classList.remove('pending'));
     feet[0].textContent = 'OPEN REPAIR RECORDS';
     feet[1].textContent = 'AWAITING CUSTOMER RELEASE';
-    feet[2].textContent = data.totalRepairs + ' RECORDS IN DATABASE';
 
     document.getElementById('pull-outs-count').textContent = String(data.pullOuts);
     document.getElementById('released-count').textContent = String(data.released);
@@ -661,6 +656,23 @@
       'DATABASE  / /  ' + data.totalRepairs + ' REPAIR RECORDS';
     document.getElementById('account-name').textContent = data.username;
     document.querySelector('.shell').hidden = false;
+  }
+
+  function updateLastDataSync(value) {
+    const element = document.getElementById('last-data-sync');
+    const timestamp = new Date(value);
+    if (Number.isNaN(timestamp.getTime())) {
+      element.textContent = '—';
+      element.removeAttribute('datetime');
+      element.classList.add('pending');
+      return;
+    }
+    element.textContent = timestamp.toLocaleString([], {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+    element.dateTime = timestamp.toISOString();
+    element.classList.remove('pending');
   }
 
   function showDashboardError(message) {
@@ -3282,7 +3294,7 @@
       setTechnicalStatusButton.disabled = !['Warehouse', 'For Replacement'].includes(status);
       replacementStatusButton.disabled = !['In Repair', 'Ready for Release'].includes(status);
       forWarehouseStatusButton.disabled = !['In Repair', 'Ready for Release'].includes(status);
-      pullOutStatusButton.disabled = !['In Repair', 'Ready for Release'].includes(status);
+      pullOutStatusButton.disabled = !['In Repair', 'Ready for Release', 'For Warehouse'].includes(status);
       transferUnitOutButton.hidden = !['Ready for Release', 'Pull Out', 'For Replacement', 'For Warehouse'].includes(status);
       transferUnitOutButton.textContent = status === 'For Replacement'
         ? 'REPLACE UNIT'
@@ -4020,6 +4032,7 @@
       } else {
         document.querySelector('.shell').hidden = false;
       }
+      updateLastDataSync(data.lastSync);
     } catch (error) {
       if (error.message.includes('session expired')) {
         redirectToLogin(true);

@@ -408,21 +408,18 @@
 
     .metrics {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      border: 1px solid var(--line);
-      background: rgba(13, 19, 25, .78);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
     }
-
-    .metrics + .metrics { margin-top: 18px; }
-    .metrics-disposition { grid-template-columns: repeat(3, 1fr); }
 
     .metric {
       position: relative;
       min-height: 120px;
       padding: 23px 25px 20px;
+      border: 1px solid var(--line);
+      background: rgba(13, 19, 25, .78);
     }
 
-    .metric + .metric { border-left: 1px solid var(--line); }
     .metric-number {
       margin-top: 13px;
       color: var(--text);
@@ -749,6 +746,29 @@
       letter-spacing: .04em;
     }
 
+    .connection-sync {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+
+    .connection-sync-label {
+      color: var(--dim);
+      font: 9px var(--mono);
+      letter-spacing: .08em;
+    }
+
+    .connection-sync-value {
+      color: var(--text);
+      font: 10px var(--mono);
+    }
+
+    .connection-sync-value.pending { color: var(--dim); }
+
     .bottomline {
       display: flex;
       justify-content: space-between;
@@ -836,6 +856,7 @@
       main { padding: 21px 20px 27px; }
       .hero { grid-template-columns: 1fr; gap: 27px; padding: 54px 0 34px; }
       .hero-aside { max-width: 330px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .content-grid { grid-template-columns: 1fr; }
       .connection { min-height: auto; }
     }
@@ -847,7 +868,6 @@
       .wordmark span { display: none; }
       .metrics { grid-template-columns: 1fr; }
       .metric { min-height: auto; padding: 16px 18px; }
-      .metric + .metric { border-top: 1px solid var(--line); border-left: 0; }
       .metric-number { margin-top: 8px; font-size: 20px; }
       .workspace { min-height: 270px; padding: 21px 18px; }
       .workspace-bottom { align-items: flex-start; flex-direction: column; }
