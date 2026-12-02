@@ -76,6 +76,7 @@ const DATABASE_HEADERS = [
   'Follow-up Due Date',
   'Follow-up Owner',
   'Follow-up Completed At',
+  'Last Follow-up Completed At',
   'Reported Concern',
   'Contact Info',
   'Branch',
@@ -1548,6 +1549,7 @@ function getUnits_(payload) {
     'Follow-up Due Date',
     'Follow-up Owner',
     'Follow-up Completed At',
+    'Last Follow-up Completed At',
   ];
   if ([statusUpdatedAtIndex, receivedDateIndex].includes(-1)) {
     throw new Error('The Database sheet is missing status timestamp or received-date columns. Run "Set up dashboard sheets" first.');
@@ -1611,6 +1613,7 @@ function getUnits_(payload) {
       const followUpOwnerUsername = normalizeUsername_(valueAt(row, 'Follow-up Owner'));
       const followUpDueDate = rawValues[index + 1][column('Follow-up Due Date')];
       const followUpCompletedAt = rawValues[index + 1][column('Follow-up Completed At')];
+      const lastFollowUpCompletedAt = rawValues[index + 1][column('Last Follow-up Completed At')];
       const releasedAt = valueAt(row, 'Released At');
       const transferredBy = valueAt(row, 'Transferred to Branch By');
       const releasedBy = valueAt(row, 'Released by');
@@ -1664,13 +1667,20 @@ function getUnits_(payload) {
               'yyyy-MM-dd HH:mm:ss'
             )
             : '',
+          lastCompletedAt: lastFollowUpCompletedAt instanceof Date
+            ? Utilities.formatDate(
+              lastFollowUpCompletedAt,
+              sheet.getParent().getSpreadsheetTimeZone(),
+              'yyyy-MM-dd HH:mm:ss'
+            )
+            : '',
         },
         repairRecordCount: repairCounts.get(String(valueAt(row, 'Code')).trim().toLowerCase()) || 0,
         details: headers.reduce((result, header, detailIndex) => {
           if (['Technician Findings', 'Video Status', 'Youtube URL', 'Repair Record Submitted At',
             'Technician Before Warehouse', 'Legacy Technician Pays?', 'Status Updated At',
             'Follow-up Note', 'Follow-up Due Date', 'Follow-up Owner',
-            'Follow-up Completed At']
+            'Follow-up Completed At', 'Last Follow-up Completed At']
             .includes(header)) return result;
           if (header === 'Technician Pays?' && headers.includes('Client Pays?')) return result;
           let value = row[detailIndex] || '';
@@ -1744,8 +1754,8 @@ function saveUnitFollowUp_(payload) {
 
     const rowNumber = findUnitRow_(sheet, codeIndex, code);
     const status = String(sheet.getRange(rowNumber, statusIndex + 1).getDisplayValue()).trim();
-    if (isTerminalUnitStatus_(status)) {
-      throw new Error('Follow-ups cannot be scheduled for a unit that has left the workstation.');
+    if (isUnitFollowUpClosed_(status)) {
+      throw new Error('Follow-ups cannot be scheduled for a unit that has been released or replaced.');
     }
     const noteCell = sheet.getRange(rowNumber, noteIndex + 1);
     noteCell.setValue(/^[=+\-@]/.test(note) ? "'" + note : note);
@@ -1787,7 +1797,8 @@ function completeUnitFollowUp_(payload) {
     const codeIndex = headers.indexOf('Code');
     const noteIndex = headers.indexOf('Follow-up Note');
     const completedAtIndex = headers.indexOf('Follow-up Completed At');
-    if ([codeIndex, noteIndex, completedAtIndex].includes(-1)) {
+    const lastCompletedAtIndex = headers.indexOf('Last Follow-up Completed At');
+    if ([codeIndex, noteIndex, completedAtIndex, lastCompletedAtIndex].includes(-1)) {
       throw new Error('The Database sheet is missing follow-up columns. Run "Set up dashboard sheets" first.');
     }
 
@@ -1798,7 +1809,11 @@ function completeUnitFollowUp_(payload) {
     if (completedAtCell.getValue()) {
       return { completed: true, code: code, unit: getUnitSnapshot_(sheet, rowNumber) };
     }
-    completedAtCell.setValue(new Date()).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    const completedAt = new Date();
+    completedAtCell.setValue(completedAt).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    sheet.getRange(rowNumber, lastCompletedAtIndex + 1)
+      .setValue(completedAt)
+      .setNumberFormat('yyyy-mm-dd hh:mm:ss');
     const clientIndex = headers.indexOf('Client Name');
     const clientName = clientIndex === -1
       ? ''
@@ -1836,6 +1851,7 @@ function getUnitSnapshot_(sheet, rowNumber) {
   const statusUpdatedAt = rawValues[headers.indexOf('Status Updated At')];
   const followUpDueDateIndex = headers.indexOf('Follow-up Due Date');
   const followUpCompletedAtIndex = headers.indexOf('Follow-up Completed At');
+  const lastFollowUpCompletedAtIndex = headers.indexOf('Last Follow-up Completed At');
   const followUpOwnerUsername = normalizeUsername_(valueAt('Follow-up Owner'));
   const followUpOwnerName = followUpOwnerUsername
     ? accountDisplayName_(getAccountNameMap_(sheet.getParent()), followUpOwnerUsername)
@@ -1875,6 +1891,10 @@ function getUnitSnapshot_(sheet, rowNumber) {
       completedAt: followUpCompletedAtIndex !== -1 && rawValues[followUpCompletedAtIndex] instanceof Date
         ? Utilities.formatDate(rawValues[followUpCompletedAtIndex], timezone, 'yyyy-MM-dd HH:mm:ss')
         : '',
+      lastCompletedAt: lastFollowUpCompletedAtIndex !== -1 &&
+        rawValues[lastFollowUpCompletedAtIndex] instanceof Date
+        ? Utilities.formatDate(rawValues[lastFollowUpCompletedAtIndex], timezone, 'yyyy-MM-dd HH:mm:ss')
+        : '',
     },
     details: headers.reduce((result, header, index) => {
       if (header && !hiddenDetails.includes(header)) {
@@ -1886,6 +1906,7 @@ function getUnitSnapshot_(sheet, rowNumber) {
           'Follow-up Due Date',
           'Follow-up Owner',
           'Follow-up Completed At',
+          'Last Follow-up Completed At',
         ].includes(header)) return result;
         let value = header === 'Status' ? status : values[index] || '';
         if (/^Date /.test(header) && rawValues[index] instanceof Date) {
@@ -2689,20 +2710,30 @@ function isTerminalUnitStatus_(status) {
   return ['At Branch', 'Released', 'Pulled Out', 'Replaced'].includes(String(status || '').trim());
 }
 
+function isUnitFollowUpClosed_(status) {
+  return ['Released', 'Replaced'].includes(String(status || '').trim());
+}
+
 function updateUnitTerminalMetadata_(sheet, rowNumber, headers, previousStatus, nextStatus, changedAt) {
-  const wasTerminal = isTerminalUnitStatus_(previousStatus);
-  const isTerminal = isTerminalUnitStatus_(nextStatus);
+  const wasFollowUpClosed = isUnitFollowUpClosed_(previousStatus);
+  const isFollowUpClosed = isUnitFollowUpClosed_(nextStatus);
   let followUpCompleted = false;
 
-  if (isTerminal) {
-    if (!wasTerminal) {
+  if (isFollowUpClosed) {
+    if (!wasFollowUpClosed) {
       const followUpNoteIndex = headers.indexOf('Follow-up Note');
       const followUpCompletedIndex = headers.indexOf('Follow-up Completed At');
+      const lastFollowUpCompletedIndex = headers.indexOf('Last Follow-up Completed At');
       if (followUpNoteIndex !== -1 && followUpCompletedIndex !== -1) {
         const note = String(sheet.getRange(rowNumber, followUpNoteIndex + 1).getDisplayValue()).trim();
         const completedAtCell = sheet.getRange(rowNumber, followUpCompletedIndex + 1);
         if (note && !completedAtCell.getValue()) {
           completedAtCell.setValue(changedAt).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+          if (lastFollowUpCompletedIndex !== -1) {
+            sheet.getRange(rowNumber, lastFollowUpCompletedIndex + 1)
+              .setValue(changedAt)
+              .setNumberFormat('yyyy-mm-dd hh:mm:ss');
+          }
           followUpCompleted = true;
         }
       }

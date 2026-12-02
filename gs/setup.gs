@@ -549,6 +549,7 @@ function ensureDatabaseHeaders_(sheet) {
   ensureHeaderAfter_(sheet, 'Follow-up Due Date', 'Follow-up Note');
   ensureHeaderAfter_(sheet, 'Follow-up Owner', 'Follow-up Due Date');
   ensureHeaderAfter_(sheet, 'Follow-up Completed At', 'Follow-up Owner');
+  ensureHeaderAfter_(sheet, 'Last Follow-up Completed At', 'Follow-up Completed At');
   ensureHeaderAfter_(sheet, 'Branch', 'Contact Info');
   ensureHeaderAfter_(sheet, 'Current Location', 'Branch');
   ensureHeaderAfter_(sheet, 'Inclusions', 'Warranty');
@@ -567,10 +568,29 @@ function ensureDatabaseHeaders_(sheet) {
     'Date Transferred to Warehouse'
   );
   ensureHeaders_(sheet, DATABASE_HEADERS);
+  backfillLastFollowUpCompletedAt_(sheet);
   backfillUnitStatuses_(sheet);
   migrateLegacyReleasedUnits_(sheet);
   backfillUnitLocations_(sheet);
   backfillUnitStatusTimestamps_(sheet);
+}
+
+function backfillLastFollowUpCompletedAt_(sheet) {
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(value => String(value).trim());
+  const completedAtIndex = headers.indexOf('Follow-up Completed At');
+  const lastCompletedAtIndex = headers.indexOf('Last Follow-up Completed At');
+  if ([completedAtIndex, lastCompletedAtIndex].includes(-1)) {
+    throw new Error('The Database sheet is missing follow-up completion columns.');
+  }
+
+  data.slice(1).forEach((row, index) => {
+    if (row[completedAtIndex] && !row[lastCompletedAtIndex]) {
+      sheet.getRange(index + 2, lastCompletedAtIndex + 1)
+        .setValue(row[completedAtIndex])
+        .setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    }
+  });
 }
 
 function removeDatabaseColumn_(sheet, header) {

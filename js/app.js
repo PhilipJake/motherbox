@@ -3199,6 +3199,10 @@
       return ['At Branch', 'Released', 'Pulled Out', 'Replaced'].includes(status);
     }
 
+    function unitFollowUpIsClosed(status) {
+      return ['Released', 'Replaced'].includes(status);
+    }
+
     function parseUnitDate(dateValue) {
       const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateValue || ''));
       if (!match) return null;
@@ -3252,7 +3256,7 @@
     function renderUnitFollowUp(unit) {
       const followUp = unit.followUp || {};
       const open = unitHasOpenFollowUp(unit);
-      const terminal = unitStatusIsTerminal(unit.status);
+      const followUpClosed = unitFollowUpIsClosed(unit.status);
       const overdue = unitFollowUpIsOverdue(unit);
       unitFollowUpState.dataset.overdue = String(overdue);
       if (open) {
@@ -3267,23 +3271,28 @@
         unitFollowUpNote.value = followUp.note;
         unitFollowUpOwner.value = followUp.ownerUsername;
         unitFollowUpDueDate.value = followUp.dueDate;
-        unitFollowUpState.textContent = [
-          terminal ? 'CLOSED UNIT / ACTION STILL OPEN' : overdue ? 'OVERDUE' : 'OPEN',
+        const followUpState = [
+          followUpClosed ? 'CLOSED UNIT / ACTION STILL OPEN' : overdue ? 'OVERDUE' : 'OPEN',
           'DUE ' + followUp.dueDate,
           'OWNER ' + (followUp.ownerName || followUp.ownerUsername),
-        ].join(' / ');
+        ];
+        if (followUp.lastCompletedAt) {
+          followUpState.push('LAST FOLLOW-UP COMPLETED ' + followUp.lastCompletedAt);
+        }
+        unitFollowUpState.textContent = followUpState.join(' / ');
       } else {
         unitFollowUpNote.value = '';
         unitFollowUpOwner.value = '';
         unitFollowUpDueDate.value = '';
-        unitFollowUpState.textContent = followUp.completedAt
-          ? 'LAST ACTION COMPLETED / ' + followUp.completedAt
-          : terminal ? 'CLOSED UNIT / NO OPEN FOLLOW-UP' : 'NO OPEN FOLLOW-UP';
+        const lastCompletedAt = followUp.lastCompletedAt || followUp.completedAt;
+        unitFollowUpState.textContent = lastCompletedAt
+          ? 'LAST FOLLOW-UP COMPLETED / ' + lastCompletedAt
+          : followUpClosed ? 'CLOSED UNIT / NO OPEN FOLLOW-UP' : 'NO OPEN FOLLOW-UP';
       }
-      unitFollowUpNote.disabled = terminal;
-      unitFollowUpOwner.disabled = terminal;
-      unitFollowUpDueDate.disabled = terminal;
-      saveUnitFollowUpButton.disabled = terminal;
+      unitFollowUpNote.disabled = followUpClosed;
+      unitFollowUpOwner.disabled = followUpClosed;
+      unitFollowUpDueDate.disabled = followUpClosed;
+      saveUnitFollowUpButton.disabled = followUpClosed;
       saveUnitFollowUpButton.textContent = open ? 'UPDATE FOLLOW-UP' : 'SCHEDULE FOLLOW-UP';
       completeUnitFollowUpButton.hidden = !open;
       unitFollowUpFormDirty = false;
@@ -3426,9 +3435,9 @@
         }
         unitFollowUpState.textContent = 'SAVE FAILED / ' + error.message;
       } finally {
-        const terminal = Boolean(selectedUnit && unitStatusIsTerminal(selectedUnit.status));
-        fields.forEach(field => { field.disabled = terminal; });
-        saveUnitFollowUpButton.disabled = terminal;
+        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit.status));
+        fields.forEach(field => { field.disabled = followUpClosed; });
+        saveUnitFollowUpButton.disabled = followUpClosed;
         completeUnitFollowUpButton.disabled = false;
       }
     }
@@ -3455,9 +3464,9 @@
         }
         unitFollowUpState.textContent = 'COMPLETION FAILED / ' + error.message;
       } finally {
-        const terminal = Boolean(selectedUnit && unitStatusIsTerminal(selectedUnit.status));
-        fields.forEach(field => { field.disabled = terminal; });
-        saveUnitFollowUpButton.disabled = terminal;
+        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit.status));
+        fields.forEach(field => { field.disabled = followUpClosed; });
+        saveUnitFollowUpButton.disabled = followUpClosed;
         completeUnitFollowUpButton.disabled = false;
       }
     }
@@ -3688,11 +3697,15 @@
       }
     }
 
-    function getUnitWorkstationAgeDays(unit) {
+    function getUnitFollowUpAgeDays(unit) {
       if (unitStatusIsTerminal(unit.status)) return null;
+      const lastCompletedAt = unit.followUp && unit.followUp.lastCompletedAt;
+      const followUpStartDate = lastCompletedAt
+        ? lastCompletedAt.slice(0, 10)
+        : unitDateDetail(unit, 'Date Transferred from Warehouse to Technical') ||
+          unitDateDetail(unit, 'Date Transferred to Technical');
       return calendarDaysBetween(
-        unitDateDetail(unit, 'Date Transferred from Warehouse to Technical') ||
-          unitDateDetail(unit, 'Date Transferred to Technical'),
+        followUpStartDate,
         localDateString(new Date())
       );
     }
@@ -3744,7 +3757,7 @@
         'For Replacement',
         'Pull Out',
       ];
-      const age = getUnitWorkstationAgeDays(unit);
+      const age = getUnitFollowUpAgeDays(unit);
       return activeStatuses.includes(unit.status) && age !== null && age >= unitFollowUpDays;
     }
 
@@ -3919,6 +3932,14 @@
             unit.followUp.ownerName || unit.followUp.ownerUsername,
           ].join(' / ');
           summaryContent.append(followUp);
+        }
+        if (unit.followUp && unit.followUp.lastCompletedAt) {
+          const lastFollowUp = document.createElement('span');
+          lastFollowUp.className = 'unit-card-follow-up';
+          lastFollowUp.dataset.overdue = 'false';
+          lastFollowUp.textContent = 'LAST FOLLOW-UP COMPLETED / ' +
+            unit.followUp.lastCompletedAt;
+          summaryContent.append(lastFollowUp);
         }
         if (!/^(?:with|under)\s+warranty|^(?:yes|true|covered|active)$/i.test(String(unit.warranty || '').trim())) {
           const payment = document.createElement('span');
