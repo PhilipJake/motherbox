@@ -184,8 +184,13 @@
     const monthLabel = getReportMonthLabel(report.month);
     const statusCounts = report.statusCounts || {};
     const technicianCounts = report.technicianCounts || {};
-    const branchOrPulledOut = (statusCounts['At Branch'] || 0) +
-      (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
+    const branchOrPulledOut = typeof report.branchOrPulledOutCount === 'number'
+      ? report.branchOrPulledOutCount
+      : (statusCounts['At Branch'] || 0) +
+        (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
+    const releasedToCustomer = typeof report.releasedToCustomerCount === 'number'
+      ? report.releasedToCustomerCount
+      : statusCounts.Released || 0;
 
     pdf.setFillColor(20, 37, 54);
     pdf.rect(0, 0, pageWidth, 23, 'F');
@@ -212,7 +217,7 @@
       ['IN REPAIR', String(statusCounts['In Repair'] || 0)],
       ['READY FOR BRANCH TRANSFER', String(statusCounts['Ready for Release'] || 0)],
       ['AT BRANCH / PULL-OUT', String(branchOrPulledOut)],
-      ['RELEASED TO CUSTOMER', String(statusCounts.Released || 0)],
+      ['RELEASED TO CUSTOMER', String(releasedToCustomer)],
     ];
     const gap = 3;
     const cardWidth = (pageWidth - margin * 2 - gap * (metrics.length - 1)) /
@@ -357,6 +362,13 @@
     summary.replaceChildren();
     tableBody.replaceChildren();
     const statusCounts = report.statusCounts || {};
+    const branchOrPulledOut = typeof report.branchOrPulledOutCount === 'number'
+      ? report.branchOrPulledOutCount
+      : (statusCounts['At Branch'] || 0) +
+        (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
+    const releasedToCustomer = typeof report.releasedToCustomerCount === 'number'
+      ? report.releasedToCustomerCount
+      : statusCounts.Released || 0;
     const cards = [
       ['Units received', report.totalUnits],
       ['In repair', statusCounts['In Repair'] || 0],
@@ -364,9 +376,8 @@
       ['For replacement', statusCounts['For Replacement'] || 0],
       ['For warehouse', statusCounts['For Warehouse'] || 0],
       ['Replaced', statusCounts.Replaced || 0],
-      ['At branch / pull-out statuses',
-        (statusCounts['At Branch'] || 0) + (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0)],
-      ['Released to customers', statusCounts.Released || 0],
+      ['At branch / pull-out statuses', branchOrPulledOut],
+      ['Released to customers', releasedToCustomer],
     ];
     cards.forEach(([label, value]) => {
       const item = document.createElement('div');
@@ -2925,11 +2936,14 @@
       transferUnitOutButton.disabled = true;
       const isReplacement = selectedUnit.status === 'For Replacement';
       const isForWarehouse = selectedUnit.status === 'For Warehouse';
+      const isPullOut = selectedUnit.status === 'Pull Out';
       unitActionFeedback.textContent = isReplacement
         ? 'REPLACING UNIT…'
         : isForWarehouse
           ? 'TRANSFERRING UNIT TO WAREHOUSE…'
-          : 'TRANSFERRING UNIT TO BRANCH…';
+          : isPullOut
+            ? 'PULLING OUT UNIT TO CUSTOMER…'
+            : 'TRANSFERRING UNIT TO BRANCH…';
       try {
         if (isReplacement) {
           const result = await callBackend('setWarehouseStatus', {
@@ -2956,7 +2970,9 @@
         const result = await callBackend('transferUnitOut', { token, code: selectedUnit.code });
         const updatedUnit = await syncUpdatedUnit(result, selectedUnit.code);
         if (updatedUnit) showUnitDetails(updatedUnit);
-        unitActionFeedback.textContent = 'UNIT TRANSFERRED TO BRANCH';
+        unitActionFeedback.textContent = result.customerReleased
+          ? 'UNIT PULLED OUT / RELEASED TO CUSTOMER'
+          : 'UNIT TRANSFERRED TO BRANCH';
       } catch (error) {
         if (error.message.includes('session expired')) {
           redirectToLogin(true);
@@ -2978,7 +2994,9 @@
         });
         const updatedUnit = await syncUpdatedUnit(result, selectedUnit.code);
         if (updatedUnit) showUnitDetails(updatedUnit);
-        unitActionFeedback.textContent = 'UNIT RELEASED TO CUSTOMER';
+        unitActionFeedback.textContent = result.status === 'Pulled Out'
+          ? 'PULLED-OUT UNIT RELEASED TO CUSTOMER'
+          : 'UNIT RELEASED TO CUSTOMER';
       } catch (error) {
         if (error.message.includes('session expired')) {
           redirectToLogin(true);
@@ -3199,8 +3217,9 @@
       return ['At Branch', 'Released', 'Pulled Out', 'Replaced'].includes(status);
     }
 
-    function unitFollowUpIsClosed(status) {
-      return ['Released', 'Replaced'].includes(status);
+    function unitFollowUpIsClosed(unit) {
+      return ['Released', 'Replaced'].includes(unit.status) ||
+        unit.status === 'Pulled Out' && Boolean(unitDateDetail(unit, 'Released At'));
     }
 
     function parseUnitDate(dateValue) {
@@ -3256,8 +3275,11 @@
     function renderUnitFollowUp(unit) {
       const followUp = unit.followUp || {};
       const open = unitHasOpenFollowUp(unit);
-      const followUpClosed = unitFollowUpIsClosed(unit.status);
+      const followUpClosed = unitFollowUpIsClosed(unit);
       const overdue = unitFollowUpIsOverdue(unit);
+      const lastCompletedAt = followUp.lastCompletedAt || followUp.completedAt;
+      const lastCompletedBy = followUp.lastCompletedByName ||
+        followUp.lastCompletedByUsername || 'NOT RECORDED';
       unitFollowUpState.dataset.overdue = String(overdue);
       if (open) {
         const ownerOption = Array.from(unitFollowUpOwner.options)
@@ -3276,17 +3298,18 @@
           'DUE ' + followUp.dueDate,
           'OWNER ' + (followUp.ownerName || followUp.ownerUsername),
         ];
-        if (followUp.lastCompletedAt) {
-          followUpState.push('LAST FOLLOW-UP COMPLETED ' + followUp.lastCompletedAt);
+        if (lastCompletedAt) {
+          followUpState.push(
+            'LAST FOLLOW-UP COMPLETED ' + lastCompletedAt + ' / BY ' + lastCompletedBy
+          );
         }
         unitFollowUpState.textContent = followUpState.join(' / ');
       } else {
         unitFollowUpNote.value = '';
         unitFollowUpOwner.value = '';
         unitFollowUpDueDate.value = '';
-        const lastCompletedAt = followUp.lastCompletedAt || followUp.completedAt;
         unitFollowUpState.textContent = lastCompletedAt
-          ? 'LAST FOLLOW-UP COMPLETED / ' + lastCompletedAt
+          ? 'LAST FOLLOW-UP COMPLETED / ' + lastCompletedAt + ' / BY ' + lastCompletedBy
           : followUpClosed ? 'CLOSED UNIT / NO OPEN FOLLOW-UP' : 'NO OPEN FOLLOW-UP';
       }
       unitFollowUpNote.disabled = followUpClosed;
@@ -3342,13 +3365,16 @@
       forWarehouseStatusButton.disabled = !['In Repair', 'Ready for Release'].includes(status);
       pullOutStatusButton.disabled = !['In Repair', 'Ready for Release', 'For Warehouse'].includes(status);
       transferUnitOutButton.hidden = !['Ready for Release', 'Pull Out', 'For Replacement', 'For Warehouse'].includes(status);
-      releaseUnitToCustomerButton.hidden = !['At Branch', 'Pulled Out'].includes(status);
+      releaseUnitToCustomerButton.hidden =
+        !['At Branch', 'Pulled Out'].includes(status) || Boolean(releasedAt && releasedAt.value);
       releaseUnitToCustomerButton.disabled = false;
       transferUnitOutButton.textContent = status === 'For Replacement'
         ? 'REPLACE UNIT'
         : status === 'For Warehouse'
           ? 'SEND TO WAREHOUSE'
-          : 'TRANSFER TO BRANCH';
+          : status === 'Pull Out'
+            ? 'PULL OUT TO CUSTOMER'
+            : 'TRANSFER TO BRANCH';
       transferUnitOutButton.disabled = false;
       submitRepairButton.hidden = status !== 'In Repair';
       viewRepairRecordsButton.hidden = !(unit.repairRecordCount > 0);
@@ -3435,7 +3461,7 @@
         }
         unitFollowUpState.textContent = 'SAVE FAILED / ' + error.message;
       } finally {
-        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit.status));
+        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit));
         fields.forEach(field => { field.disabled = followUpClosed; });
         saveUnitFollowUpButton.disabled = followUpClosed;
         completeUnitFollowUpButton.disabled = false;
@@ -3464,7 +3490,7 @@
         }
         unitFollowUpState.textContent = 'COMPLETION FAILED / ' + error.message;
       } finally {
-        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit.status));
+        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit));
         fields.forEach(field => { field.disabled = followUpClosed; });
         saveUnitFollowUpButton.disabled = followUpClosed;
         completeUnitFollowUpButton.disabled = false;
@@ -3938,7 +3964,9 @@
           lastFollowUp.className = 'unit-card-follow-up';
           lastFollowUp.dataset.overdue = 'false';
           lastFollowUp.textContent = 'LAST FOLLOW-UP COMPLETED / ' +
-            unit.followUp.lastCompletedAt;
+            unit.followUp.lastCompletedAt + ' / BY ' +
+            (unit.followUp.lastCompletedByName ||
+              unit.followUp.lastCompletedByUsername || 'NOT RECORDED');
           summaryContent.append(lastFollowUp);
         }
         if (!/^(?:with|under)\s+warranty|^(?:yes|true|covered|active)$/i.test(String(unit.warranty || '').trim())) {

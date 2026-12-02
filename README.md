@@ -91,7 +91,9 @@ Sign-in uses a one-time server challenge and PBKDF2 through the browser Web Cryp
 
 Units can be searched and filtered by code, client, unit, branch, status, technician, aging, overdue follow-ups, and takeover requests. WorkStation tracks received, technical, and warehouse time; missing dates are shown as unknown rather than estimated.
 
-Users can request to take over assigned work with a reason. Administrators can approve or decline requests, or take over work directly. Takeovers and follow-up activity are recorded in the Activity Log. Units at a branch can still have follow-ups before customer release. Marking a follow-up complete clears the 7+ day follow-up alert, which starts counting again from the last completion date. The last completion remains visible on the unit card even when a new follow-up is scheduled. Open follow-ups close automatically when a unit is released or marked replaced.
+Users can request to take over assigned work with a reason. Administrators can approve or decline requests, or take over work directly. Takeovers and follow-up activity are recorded in the Activity Log. Units at a branch can still have follow-ups before customer release. Marking a follow-up complete clears the 7+ day follow-up alert, which starts counting again from the last completion date. The last completion time and completing account are visible on the unit card and follow-up panel, even when a new follow-up is scheduled. Open follow-ups close automatically when a unit is released or marked replaced.
+
+Units marked `Ready for Release` are transferred to their branch first, then released to the customer in a separate action. A `Pull Out` indicates a customer withdrawal: transferring it out records the customer handoff immediately, sets its location to `Customer`, and keeps its status `Pulled Out`.
 
 Moving a unit to `Warehouse` assigns the built-in Warehouse technician and records the transfer. Returning it to `In Repair` restores its previous technician. Database releases update linked service release status.
 

@@ -47,12 +47,63 @@ function setupDashboardSheets() {
   ensureDatabaseChangeTrigger_(spreadsheet);
   ensureServicesCacheTrigger_();
   ensureDatabaseHeaders_(database);
+  backfillLastFollowUpCompleter_(database, activityLog);
   migratePrematureLinkedServiceReleases_(spreadsheet, activityLog);
   backfillServiceReleaseTimes_(spreadsheet, activityLog);
   migrateLegacyRepairColumns_(database, spreadsheet.getSheetByName(REPAIR_RECORDS_SHEET));
   setTechnicianAccountValidation_(database, accounts);
   warmServicesCache_();
   SpreadsheetApp.getUi().alert('Dashboard sheets are ready.');
+}
+
+function backfillLastFollowUpCompleter_(sheet, activityLog) {
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(value => String(value).trim());
+  const codeIndex = headers.indexOf('Code');
+  const lastCompletedAtIndex = headers.indexOf('Last Follow-up Completed At');
+  const lastCompletedByIndex = headers.indexOf('Last Follow-up Completed By');
+  if ([codeIndex, lastCompletedAtIndex, lastCompletedByIndex].includes(-1)) {
+    throw new Error('The Database sheet is missing follow-up completion columns.');
+  }
+
+  const activityValues = activityLog.getDataRange().getValues();
+  const activityHeaders = activityValues[0].map(value => String(value).trim());
+  const activityTimestampIndex = activityHeaders.indexOf('Timestamp');
+  const activityUserIndex = activityHeaders.indexOf('User');
+  const activityActionIndex = activityHeaders.indexOf('Action');
+  const activityCodeIndex = activityHeaders.indexOf('Code');
+  if ([activityTimestampIndex, activityUserIndex, activityActionIndex, activityCodeIndex].includes(-1)) {
+    throw new Error('The Activity Log sheet is missing required headers.');
+  }
+
+  const latestCompletionByCode = new Map();
+  activityValues.slice(1).forEach(row => {
+    if (String(row[activityActionIndex] || '') !== 'Unit follow-up completed') return;
+    const code = String(row[activityCodeIndex] || '').trim().toLowerCase();
+    const username = String(row[activityUserIndex] || '').trim();
+    const timestamp = row[activityTimestampIndex] instanceof Date
+      ? row[activityTimestampIndex].getTime()
+      : Date.parse(String(row[activityTimestampIndex] || ''));
+    if (!code || !username || !Number.isFinite(timestamp)) return;
+    const previous = latestCompletionByCode.get(code);
+    if (!previous || timestamp >= previous.timestamp) {
+      latestCompletionByCode.set(code, { timestamp: timestamp, username: username });
+    }
+  });
+
+  const rows = data.slice(1).map(row => [row[lastCompletedByIndex] || '']);
+  let changed = false;
+  data.slice(1).forEach((row, index) => {
+    if (!row[lastCompletedAtIndex] || rows[index][0]) return;
+    const code = String(row[codeIndex] || '').trim().toLowerCase();
+    const completion = latestCompletionByCode.get(code);
+    if (!completion) return;
+    rows[index][0] = completion.username;
+    changed = true;
+  });
+  if (changed && rows.length) {
+    sheet.getRange(2, lastCompletedByIndex + 1, rows.length, 1).setValues(rows);
+  }
 }
 
 function ensureWarehouseTechnician_(sheet) {
@@ -550,6 +601,7 @@ function ensureDatabaseHeaders_(sheet) {
   ensureHeaderAfter_(sheet, 'Follow-up Owner', 'Follow-up Due Date');
   ensureHeaderAfter_(sheet, 'Follow-up Completed At', 'Follow-up Owner');
   ensureHeaderAfter_(sheet, 'Last Follow-up Completed At', 'Follow-up Completed At');
+  ensureHeaderAfter_(sheet, 'Last Follow-up Completed By', 'Last Follow-up Completed At');
   ensureHeaderAfter_(sheet, 'Branch', 'Contact Info');
   ensureHeaderAfter_(sheet, 'Current Location', 'Branch');
   ensureHeaderAfter_(sheet, 'Inclusions', 'Warranty');
