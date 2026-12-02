@@ -43,11 +43,12 @@ function setupDashboardSheets() {
   backfillCommissionRequestedAmounts_(spreadsheet.getSheetByName(SERVICES_SHEET));
   const activityLog = getActivityLogSheet_(spreadsheet);
   repairCommissionPayoutActivitySummaries_(spreadsheet, activityLog);
-  backfillServiceReleaseTimes_(spreadsheet, activityLog);
   getUnitTakeoverSheet_(spreadsheet);
   ensureDatabaseChangeTrigger_(spreadsheet);
   ensureServicesCacheTrigger_();
   ensureDatabaseHeaders_(database);
+  migratePrematureLinkedServiceReleases_(spreadsheet, activityLog);
+  backfillServiceReleaseTimes_(spreadsheet, activityLog);
   migrateLegacyRepairColumns_(database, spreadsheet.getSheetByName(REPAIR_RECORDS_SHEET));
   setTechnicianAccountValidation_(database, accounts);
   warmServicesCache_();
@@ -233,10 +234,8 @@ function backfillServiceReleaseTimes_(spreadsheet, activityLog) {
   const releaseEventsByKey = new Map();
   logData.slice(1).forEach(row => {
     const action = String(row[logColumn('Action')] || '').trim();
-    const details = String(row[logColumn('Details')] || '');
     const isRelease = action === 'Service released' ||
-      action === 'Unit released' ||
-      (action === 'Status changed' && /(?:→|->)\s*Released(?:\s|;|$)/.test(details));
+      action === 'Unit released to customer';
     const timestamp = row[logColumn('Timestamp')];
     if (!isRelease || !(timestamp instanceof Date)) return;
     const key = keyFor(row[logColumn('Code')], row[logColumn('Client')]);
@@ -256,6 +255,69 @@ function backfillServiceReleaseTimes_(spreadsheet, activityLog) {
     backfilled = true;
   });
   if (backfilled) invalidateServicesCache_();
+}
+
+function migratePrematureLinkedServiceReleases_(spreadsheet, activityLog) {
+  const database = spreadsheet.getSheetByName(DATABASE_SHEET);
+  const services = spreadsheet.getSheetByName(SERVICES_SHEET);
+  if (!database || !services) throw new Error('The Database or Services sheet is missing.');
+
+  const databaseValues = database.getDataRange().getDisplayValues();
+  const databaseHeaders = databaseValues[0].map(value => String(value).trim());
+  const databaseColumn = name => databaseHeaders.indexOf(name);
+  const databaseCodeIndex = databaseColumn('Code');
+  const databaseClientIndex = databaseColumn('Client Name');
+  const databaseStatusIndex = databaseColumn('Status');
+  if ([databaseCodeIndex, databaseClientIndex, databaseStatusIndex].includes(-1)) {
+    throw new Error('The Database sheet is missing a required service-release migration column.');
+  }
+  const branchUnits = new Set(databaseValues.slice(1)
+    .filter(row => ['At Branch', 'Pulled Out'].includes(String(row[databaseStatusIndex] || '').trim()))
+    .map(row => keyForReleaseMigration_(row[databaseCodeIndex], row[databaseClientIndex]))
+    .filter(key => key !== '\u0000'));
+
+  const activityValues = activityLog.getDataRange().getDisplayValues();
+  const activityHeaders = activityValues[0].map(value => String(value).trim());
+  const activityCodeIndex = activityHeaders.indexOf('Code');
+  const activityClientIndex = activityHeaders.indexOf('Client');
+  const activityActionIndex = activityHeaders.indexOf('Action');
+  if ([activityCodeIndex, activityClientIndex, activityActionIndex].includes(-1)) {
+    throw new Error('The Activity Log sheet is missing a required service-release migration column.');
+  }
+  const manuallyReleasedServices = new Set(activityValues.slice(1)
+    .filter(row => String(row[activityActionIndex] || '').trim() === 'Service released')
+    .map(row => keyForReleaseMigration_(row[activityCodeIndex], row[activityClientIndex])));
+
+  const serviceValues = services.getDataRange().getDisplayValues();
+  const serviceHeaders = serviceValues[0].map(value => String(value).trim());
+  const serviceColumn = name => serviceHeaders.indexOf(name);
+  const serviceCodeIndex = serviceColumn('Code');
+  const serviceClientIndex = serviceColumn('Client Name');
+  const serviceStatusIndex = serviceColumn('Status');
+  const serviceReleasedAtIndex = serviceColumn('Released At');
+  const requestIdIndex = serviceColumn('Commission Request ID');
+  const requestStatusIndex = serviceColumn('Commission Request Status');
+  if ([serviceCodeIndex, serviceClientIndex, serviceStatusIndex, serviceReleasedAtIndex,
+    requestIdIndex, requestStatusIndex].includes(-1)) {
+    throw new Error('The Services sheet is missing a required service-release migration column.');
+  }
+
+  serviceValues.slice(1).forEach((row, index) => {
+    const key = keyForReleaseMigration_(row[serviceCodeIndex], row[serviceClientIndex]);
+    if (key === '\u0000' || !branchUnits.has(key) || manuallyReleasedServices.has(key) ||
+        String(row[serviceStatusIndex] || '').trim() !== 'Released' ||
+        String(row[requestIdIndex] || '').trim() ||
+        String(row[requestStatusIndex] || '').trim()) return;
+    const rowNumber = index + 2;
+    services.getRange(rowNumber, serviceStatusIndex + 1).setValue('Ready for Release');
+    services.getRange(rowNumber, serviceReleasedAtIndex + 1).clearContent();
+  });
+  invalidateServicesCache_();
+}
+
+function keyForReleaseMigration_(code, clientName) {
+  return String(code || '').trim().toLowerCase() + '\u0000' +
+    String(clientName || '').trim().toLowerCase();
 }
 
 function backfillTechnicianColors_(sheet) {
@@ -488,9 +550,13 @@ function ensureDatabaseHeaders_(sheet) {
   ensureHeaderAfter_(sheet, 'Follow-up Owner', 'Follow-up Due Date');
   ensureHeaderAfter_(sheet, 'Follow-up Completed At', 'Follow-up Owner');
   ensureHeaderAfter_(sheet, 'Branch', 'Contact Info');
+  ensureHeaderAfter_(sheet, 'Current Location', 'Branch');
   ensureHeaderAfter_(sheet, 'Inclusions', 'Warranty');
   ensureHeaderAfter_(sheet, 'Client Pays?', 'Warranty');
   ensureHeaderAfter_(sheet, 'Laptop Bag Color', 'Inclusions');
+  ensureHeaderAfter_(sheet, 'Transferred to Branch By', 'Date Left Technical');
+  ensureHeaderAfter_(sheet, 'Released At', 'Transferred to Branch By');
+  ensureHeaderAfter_(sheet, 'Released by', 'Released At');
   ensureHeaderAfter_(sheet, 'Date Replaced', 'Released by');
   ensureHeaderAfter_(sheet, 'Technician', 'Date Replaced');
   ensureHeaderAfter_(sheet, 'Technician Before Warehouse', 'Technician');
@@ -502,6 +568,8 @@ function ensureDatabaseHeaders_(sheet) {
   );
   ensureHeaders_(sheet, DATABASE_HEADERS);
   backfillUnitStatuses_(sheet);
+  migrateLegacyReleasedUnits_(sheet);
+  backfillUnitLocations_(sheet);
   backfillUnitStatusTimestamps_(sheet);
 }
 
@@ -556,17 +624,74 @@ function backfillUnitStatuses_(sheet) {
   const data = sheet.getDataRange().getValues();
   const headers = data[0].map(value => String(value).trim());
   const statusIndex = headers.indexOf('Status');
+  const releasedAtIndex = headers.indexOf('Released At');
+  const transferredByIndex = headers.indexOf('Transferred to Branch By');
   const releasedByIndex = headers.indexOf('Released by');
   const readyDateIndex = headers.indexOf('Date Left Technical');
-  if ([statusIndex, releasedByIndex, readyDateIndex].includes(-1)) {
+  if ([statusIndex, releasedAtIndex, transferredByIndex, releasedByIndex, readyDateIndex].includes(-1)) {
     throw new Error('The Database sheet is missing one or more status migration columns.');
   }
 
   data.slice(1).forEach((row, index) => {
     if (!row.some(value => value !== '') || String(row[statusIndex] || '').trim()) return;
-    const status = row[releasedByIndex] ? 'Released' :
-      row[readyDateIndex] ? 'Ready for Release' : 'In Repair';
+    const status = row[releasedAtIndex] ? 'Released' :
+      row[transferredByIndex] || row[releasedByIndex] ? 'At Branch' :
+        row[readyDateIndex] ? 'Ready for Release' : 'In Repair';
     sheet.getRange(index + 2, statusIndex + 1).setValue(status);
+  });
+}
+
+function migrateLegacyReleasedUnits_(sheet) {
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(value => String(value).trim());
+  const statusIndex = headers.indexOf('Status');
+  const releasedAtIndex = headers.indexOf('Released At');
+  const releasedByIndex = headers.indexOf('Released by');
+  const transferredByIndex = headers.indexOf('Transferred to Branch By');
+  if ([statusIndex, releasedAtIndex, releasedByIndex, transferredByIndex].includes(-1)) {
+    throw new Error('The Database sheet is missing one or more release migration columns.');
+  }
+
+  data.slice(1).forEach((row, index) => {
+    let status = String(row[statusIndex] || '').trim();
+    const releasedAt = row[releasedAtIndex];
+    if (status === 'Released' && !releasedAt) {
+      sheet.getRange(index + 2, statusIndex + 1).setValue('At Branch');
+      status = 'At Branch';
+    }
+
+    if (status === 'At Branch' && !releasedAt) {
+      const releasedBy = String(row[releasedByIndex] || '').trim();
+      const transferredBy = String(row[transferredByIndex] || '').trim();
+      if (releasedBy && !transferredBy) {
+        sheet.getRange(index + 2, transferredByIndex + 1).setValue(releasedBy);
+      }
+      if (releasedBy) sheet.getRange(index + 2, releasedByIndex + 1).clearContent();
+    }
+  });
+}
+
+function backfillUnitLocations_(sheet) {
+  const data = sheet.getDataRange().getDisplayValues();
+  const headers = data[0].map(value => String(value).trim());
+  const locationIndex = headers.indexOf('Current Location');
+  const statusIndex = headers.indexOf('Status');
+  const branchIndex = headers.indexOf('Branch');
+  if ([locationIndex, statusIndex, branchIndex].includes(-1)) {
+    throw new Error('The Database sheet is missing one or more location migration columns.');
+  }
+
+  data.slice(1).forEach((row, index) => {
+    if (!row.some(value => value !== '')) return;
+    const status = String(row[statusIndex] || '').trim();
+    const location = status === 'Warehouse'
+      ? 'Warehouse'
+      : ['At Branch', 'Pulled Out'].includes(status)
+        ? String(row[branchIndex] || '').trim() || 'Unknown'
+        : ['Released', 'Replaced'].includes(status)
+          ? 'Customer'
+          : 'Technical';
+    sheet.getRange(index + 2, locationIndex + 1).setValue(location);
   });
 }
 
@@ -595,7 +720,8 @@ function backfillUnitStatusTimestamps_(sheet) {
     'Unit registered',
     'Status changed',
     'Status changed in sheet',
-    'Unit released',
+    'Unit transferred to branch',
+    'Unit released to customer',
     'Unit pulled out',
   ];
   const statusEventsByCode = new Map();

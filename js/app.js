@@ -184,7 +184,7 @@
     const monthLabel = getReportMonthLabel(report.month);
     const statusCounts = report.statusCounts || {};
     const technicianCounts = report.technicianCounts || {};
-    const releasedOrPulledOut = (statusCounts.Released || 0) +
+    const branchOrPulledOut = (statusCounts['At Branch'] || 0) +
       (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
 
     pdf.setFillColor(20, 37, 54);
@@ -210,8 +210,9 @@
     const metrics = [
       ['UNITS TRANSFERRED', String(report.totalUnits || 0)],
       ['IN REPAIR', String(statusCounts['In Repair'] || 0)],
-      ['READY FOR RELEASE', String(statusCounts['Ready for Release'] || 0)],
-      ['RELEASED / PULL-OUT', String(releasedOrPulledOut)],
+      ['READY FOR BRANCH TRANSFER', String(statusCounts['Ready for Release'] || 0)],
+      ['AT BRANCH / PULL-OUT', String(branchOrPulledOut)],
+      ['RELEASED TO CUSTOMER', String(statusCounts.Released || 0)],
     ];
     const gap = 3;
     const cardWidth = (pageWidth - margin * 2 - gap * (metrics.length - 1)) /
@@ -359,12 +360,13 @@
     const cards = [
       ['Units received', report.totalUnits],
       ['In repair', statusCounts['In Repair'] || 0],
-      ['Ready for release', statusCounts['Ready for Release'] || 0],
+      ['Ready for branch transfer', statusCounts['Ready for Release'] || 0],
       ['For replacement', statusCounts['For Replacement'] || 0],
       ['For warehouse', statusCounts['For Warehouse'] || 0],
       ['Replaced', statusCounts.Replaced || 0],
-      ['Released / pull-outs',
-        (statusCounts.Released || 0) + (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0)],
+      ['At branch / pull-out statuses',
+        (statusCounts['At Branch'] || 0) + (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0)],
+      ['Released to customers', statusCounts.Released || 0],
     ];
     cards.forEach(([label, value]) => {
       const item = document.createElement('div');
@@ -626,16 +628,19 @@
     document.getElementById('ready-for-release-count').textContent = String(data.readyForRelease);
     metrics.forEach(metric => metric.classList.remove('pending'));
     feet[0].textContent = 'OPEN REPAIR RECORDS';
-    feet[1].textContent = 'AWAITING CUSTOMER RELEASE';
+    feet[1].textContent = 'AWAITING BRANCH TRANSFER';
 
     document.getElementById('pull-outs-count').textContent = String(data.pullOuts);
+    document.getElementById('at-branch-count').textContent = String(data.atBranch);
     document.getElementById('released-count').textContent = String(data.released);
     document.getElementById('warehouse-count').textContent = String(data.warehouse);
     document.getElementById('warehouse-foot').textContent = 'CURRENTLY MARKED WAREHOUSE';
     document.getElementById('pull-outs-foot').textContent =
       'PULL-OUT / PULLED-OUT RECORDS';
+    document.getElementById('at-branch-foot').textContent =
+      'AWAITING CUSTOMER RELEASE';
     document.getElementById('released-foot').textContent =
-      'RELEASED TO CUSTOMERS';
+      'HANDED TO CUSTOMER';
     document.getElementById('overdue-follow-ups-count').textContent =
       String(data.overdueFollowUps || 0);
     document.getElementById('overdue-follow-ups-foot').textContent =
@@ -643,6 +648,7 @@
         ? '1 ACTION NEEDS ATTENTION'
         : (data.overdueFollowUps || 0) + ' ACTIONS NEED ATTENTION';
     document.getElementById('pull-outs-count').classList.remove('pending');
+    document.getElementById('at-branch-count').classList.remove('pending');
     document.getElementById('released-count').classList.remove('pending');
     document.getElementById('warehouse-count').classList.remove('pending');
     document.getElementById('overdue-follow-ups-count').classList.remove('pending');
@@ -2629,6 +2635,7 @@
     const forWarehouseStatusButton = document.getElementById('set-status-for-warehouse');
     const pullOutStatusButton = document.getElementById('set-status-pull-out');
     const transferUnitOutButton = document.getElementById('transfer-unit-out');
+    const releaseUnitToCustomerButton = document.getElementById('release-unit-to-customer');
     const assignmentSelect = document.getElementById('unit-assigned-technician');
     const assignTechnicianButton = document.getElementById('assign-technician');
     const unitTakeoverState = document.getElementById('unit-takeover-state');
@@ -2918,7 +2925,11 @@
       transferUnitOutButton.disabled = true;
       const isReplacement = selectedUnit.status === 'For Replacement';
       const isForWarehouse = selectedUnit.status === 'For Warehouse';
-      unitActionFeedback.textContent = 'TRANSFERRING UNIT OUT…';
+      unitActionFeedback.textContent = isReplacement
+        ? 'REPLACING UNIT…'
+        : isForWarehouse
+          ? 'TRANSFERRING UNIT TO WAREHOUSE…'
+          : 'TRANSFERRING UNIT TO BRANCH…';
       try {
         if (isReplacement) {
           const result = await callBackend('setWarehouseStatus', {
@@ -2945,6 +2956,7 @@
         const result = await callBackend('transferUnitOut', { token, code: selectedUnit.code });
         const updatedUnit = await syncUpdatedUnit(result, selectedUnit.code);
         if (updatedUnit) showUnitDetails(updatedUnit);
+        unitActionFeedback.textContent = 'UNIT TRANSFERRED TO BRANCH';
       } catch (error) {
         if (error.message.includes('session expired')) {
           redirectToLogin(true);
@@ -2953,6 +2965,28 @@
         unitActionFeedback.textContent = error.message;
       } finally {
         transferUnitOutButton.disabled = false;
+      }
+    });
+    releaseUnitToCustomerButton.addEventListener('click', async () => {
+      if (!selectedUnit || releaseUnitToCustomerButton.disabled) return;
+      releaseUnitToCustomerButton.disabled = true;
+      unitActionFeedback.textContent = 'RELEASING UNIT TO CUSTOMER…';
+      try {
+        const result = await callBackend('releaseUnitToCustomer', {
+          token,
+          code: selectedUnit.code,
+        });
+        const updatedUnit = await syncUpdatedUnit(result, selectedUnit.code);
+        if (updatedUnit) showUnitDetails(updatedUnit);
+        unitActionFeedback.textContent = 'UNIT RELEASED TO CUSTOMER';
+      } catch (error) {
+        if (error.message.includes('session expired')) {
+          redirectToLogin(true);
+          return;
+        }
+        unitActionFeedback.textContent = error.message;
+      } finally {
+        releaseUnitToCustomerButton.disabled = false;
       }
     });
     document.getElementById('close-unit-form').addEventListener('click', () => {
@@ -3162,7 +3196,7 @@
     }
 
     function unitStatusIsTerminal(status) {
-      return ['Released', 'Pulled Out', 'Replaced'].includes(status);
+      return ['At Branch', 'Released', 'Pulled Out', 'Replaced'].includes(status);
     }
 
     function parseUnitDate(dateValue) {
@@ -3275,11 +3309,14 @@
         unitDialogDetails.append(row);
       });
       const readyDate = unit.details.find(detail => detail.label === 'Date Left Technical');
+      const releasedAt = unit.details.find(detail => detail.label === 'Released At');
+      const transferredBy = unit.details.find(detail => detail.label === 'Transferred to Branch By');
       const releasedBy = unit.details.find(detail => detail.label === 'Released by');
       const statusDetail = unit.details.find(detail => detail.label === 'Status');
       const status = unit.status || (statusDetail && statusDetail.value) ||
-        (releasedBy && releasedBy.value ? 'Released' :
-          readyDate && readyDate.value ? 'Ready for Release' : 'In Repair');
+        (releasedAt && releasedAt.value ? 'Released' :
+          transferredBy && transferredBy.value || releasedBy && releasedBy.value ? 'At Branch' :
+            readyDate && readyDate.value ? 'Ready for Release' : 'In Repair');
       const technicianAssigned = Boolean(unit.technicianUsername);
       assignmentSelect.disabled = technicianAssigned;
       assignTechnicianButton.disabled = technicianAssigned;
@@ -3296,11 +3333,13 @@
       forWarehouseStatusButton.disabled = !['In Repair', 'Ready for Release'].includes(status);
       pullOutStatusButton.disabled = !['In Repair', 'Ready for Release', 'For Warehouse'].includes(status);
       transferUnitOutButton.hidden = !['Ready for Release', 'Pull Out', 'For Replacement', 'For Warehouse'].includes(status);
+      releaseUnitToCustomerButton.hidden = !['At Branch', 'Pulled Out'].includes(status);
+      releaseUnitToCustomerButton.disabled = false;
       transferUnitOutButton.textContent = status === 'For Replacement'
         ? 'REPLACE UNIT'
         : status === 'For Warehouse'
           ? 'SEND TO WAREHOUSE'
-          : 'TRANSFER OUT';
+          : 'TRANSFER TO BRANCH';
       transferUnitOutButton.disabled = false;
       submitRepairButton.hidden = status !== 'In Repair';
       viewRepairRecordsButton.hidden = !(unit.repairRecordCount > 0);
@@ -3820,6 +3859,7 @@
         [
           ['UNIT', unit.unit],
           ['BRANCH', unit.branch],
+          ['CURRENT LOCATION', unit.currentLocation],
           ['TECHNICIAN', unit.technician],
         ].forEach(([label, value]) => {
           const item = document.createElement('span');

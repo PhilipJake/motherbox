@@ -79,6 +79,7 @@ const DATABASE_HEADERS = [
   'Reported Concern',
   'Contact Info',
   'Branch',
+  'Current Location',
   'Unit',
   'Warranty',
   'Client Pays?',
@@ -90,6 +91,8 @@ const DATABASE_HEADERS = [
   'Date Transferred to Warehouse',
   'Date Transferred from Warehouse to Technical',
   'Date Left Technical',
+  'Transferred to Branch By',
+  'Released At',
   'Released by',
   'Date Replaced',
   'Technician',
@@ -165,6 +168,7 @@ function apiDispatch(action, payload) {
   if (action === 'markUnitForWarehouse') return markUnitForWarehouse_(payload);
   if (action === 'setWarehouseStatus') return setWarehouseStatus_(payload);
   if (action === 'transferUnitOut') return transferUnitOut_(payload);
+  if (action === 'releaseUnitToCustomer') return releaseUnitToCustomer_(payload);
   if (action === 'assignTechnician') return assignTechnician_(payload);
   if (action === 'requestUnitTakeover') return requestUnitTakeover_(payload);
   if (action === 'reviewUnitTakeover') return reviewUnitTakeover_(payload);
@@ -638,18 +642,23 @@ function getDashboard_(payload) {
   const headers = values[0].map(value => String(value).trim());
   const receivedDateIndex = headers.indexOf('Date Receveived');
   const technicalDoneIndex = headers.indexOf('Date Left Technical');
+  const releasedAtIndex = headers.indexOf('Released At');
+  const transferredByIndex = headers.indexOf('Transferred to Branch By');
   const releasedByIndex = headers.indexOf('Released by');
   const statusIndex = headers.indexOf('Status');
-  if ([receivedDateIndex, technicalDoneIndex, releasedByIndex, statusIndex].includes(-1)) {
+  if ([receivedDateIndex, technicalDoneIndex, releasedAtIndex, transferredByIndex, releasedByIndex, statusIndex].includes(-1)) {
     throw new Error('The Database sheet is missing one or more expected headers.');
   }
 
   const repairs = values.slice(1).filter(row => row.some(value => value !== ''));
   const statusOf = row => String(row[statusIndex] || '').trim() ||
-    (row[releasedByIndex] ? 'Released' : row[technicalDoneIndex] ? 'Ready for Release' : 'In Repair');
+    (row[releasedAtIndex] ? 'Released' :
+      row[transferredByIndex] || row[releasedByIndex] ? 'At Branch' :
+        row[technicalDoneIndex] ? 'Ready for Release' : 'In Repair');
   const active = repairs.filter(row => statusOf(row) === 'In Repair').length;
   const ready = repairs.filter(row => statusOf(row) === 'Ready for Release').length;
   const pullOuts = repairs.filter(row => ['Pull Out', 'Pulled Out'].includes(statusOf(row))).length;
+  const atBranch = repairs.filter(row => ['At Branch', 'Pulled Out'].includes(statusOf(row))).length;
   const released = repairs.filter(row => statusOf(row) === 'Released').length;
   const warehouse = repairs.filter(row => statusOf(row) === 'Warehouse').length;
   const forWarehouse = repairs.filter(row => statusOf(row) === 'For Warehouse').length;
@@ -704,6 +713,7 @@ function getDashboard_(payload) {
     activeRepairs: active,
     readyForRelease: ready,
     pullOuts: pullOuts,
+    atBranch: atBranch,
     released: released,
     warehouse: warehouse,
     forWarehouse: forWarehouse,
@@ -740,12 +750,15 @@ function getMonthlyReport_(payload) {
     'Reported Concern',
     'Contact Info',
     'Branch',
+    'Current Location',
     'Unit',
     'Warranty',
     'Date Receveived',
     'Date Transferred to Technical',
     'Date Left Technical',
     'Date Replaced',
+    'Transferred to Branch By',
+    'Released At',
     'Released by',
     'Technician',
   ];
@@ -757,6 +770,8 @@ function getMonthlyReport_(payload) {
 
   const column = header => headers.indexOf(header);
   const statusColumn = column('Status');
+  const releasedAtColumn = column('Released At');
+  const transferredByColumn = column('Transferred to Branch By');
   const releasedByColumn = column('Released by');
   const receivedColumn = column('Date Receveived');
   const transferredColumn = column('Date Transferred to Technical');
@@ -770,14 +785,16 @@ function getMonthlyReport_(payload) {
     return yearMonth === month;
   }).map(row => {
     const status = String(row[statusColumn] || '').trim() ||
-      (row[releasedByColumn] ? 'Released' :
-        row[leftExactColumn] ? 'Ready for Release' : 'In Repair');
+      (row[releasedAtColumn] ? 'Released' :
+        row[transferredByColumn] || row[releasedByColumn] ? 'At Branch' :
+          row[leftExactColumn] ? 'Ready for Release' : 'In Repair');
     const technicianUsername = String(row[technicianColumn] || '').trim();
     return {
       code: String(row[column('Code')] || '').trim(),
       clientName: String(row[column('Client Name')] || '').trim(),
       unit: String(row[column('Unit')] || '').trim(),
       branch: String(row[column('Branch')] || '').trim(),
+      currentLocation: String(row[column('Current Location')] || '').trim(),
       concern: String(row[column('Reported Concern')] || '').trim(),
       contactInfo: String(row[column('Contact Info')] || '').trim(),
       warranty: String(row[column('Warranty')] || '').trim(),
@@ -795,8 +812,12 @@ function getMonthlyReport_(payload) {
       dateReplaced: row[column('Date Replaced')] instanceof Date
         ? Utilities.formatDate(row[column('Date Replaced')], Session.getScriptTimeZone(), 'yyyy-MM-dd')
         : '',
+      releasedAt: row[releasedAtColumn] instanceof Date
+        ? Utilities.formatDate(row[releasedAtColumn], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss')
+        : '',
       status: status,
       releasedBy: String(row[releasedByColumn] || '').trim(),
+      transferredBy: String(row[transferredByColumn] || '').trim(),
     };
   }).sort((first, second) => {
     const firstTime = first.transferredDate ? new Date(first.transferredDate + 'T00:00:00').getTime() : 0;
@@ -889,15 +910,22 @@ function getProgressReport_(payload) {
     summaryHeading.setSpacingAfter(5);
 
     const statusCounts = report.statusCounts;
-    const releasedOrPulledOut = (statusCounts.Released || 0) +
+    const branchOrPulledOut = (statusCounts['At Branch'] || 0) +
       (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
     const summaryTable = body.appendTable([
-      ['UNITS RECEIVED', 'IN REPAIR', 'READY FOR RELEASE', 'RELEASED / PULL-OUT'],
+      [
+        'UNITS RECEIVED',
+        'IN REPAIR',
+        'READY FOR BRANCH TRANSFER',
+        'AT BRANCH / PULL-OUT',
+        'RELEASED TO CUSTOMER',
+      ],
       [
         String(report.totalUnits),
         String(statusCounts['In Repair'] || 0),
         String(statusCounts['Ready for Release'] || 0),
-        String(releasedOrPulledOut),
+        String(branchOrPulledOut),
+        String(statusCounts.Released || 0),
       ],
     ]);
     styleProgressReportSummaryTable_(summaryTable);
@@ -977,6 +1005,9 @@ function getProgressReport_(payload) {
         ['Date received by Branch', unit.receivedDate],
         ['Transferred to technical', unit.transferredDate],
         ['Date left technical', unit.leftTechnicalDate],
+        ['Current location', unit.currentLocation],
+        ['Transferred to branch by', unit.transferredBy],
+        ['Released at', unit.releasedAt],
         ['Current status', unit.status],
         ['Released by', unit.releasedBy],
       ];
@@ -1407,6 +1438,37 @@ function onEdit(event) {
         currentStatus,
         changedAt
       );
+      updateUnitLocationForStatus_(editedSheet, rowNumber, headers, currentStatus);
+      if (['At Branch', 'Pulled Out'].includes(currentStatus)) {
+        const dateLeftTechnicalIndex = headers.indexOf('Date Left Technical');
+        const transferredByIndex = headers.indexOf('Transferred to Branch By');
+        if (dateLeftTechnicalIndex === -1 || transferredByIndex === -1) {
+          throw new Error('The Database sheet is missing branch transfer columns. Run "Set up dashboard sheets" first.');
+        }
+        if (!editedSheet.getRange(rowNumber, dateLeftTechnicalIndex + 1).getValue()) {
+          setDateOnly_(editedSheet, rowNumber, dateLeftTechnicalIndex + 1, changedAt);
+        }
+        if (!editedSheet.getRange(rowNumber, transferredByIndex + 1).getValue()) {
+          editedSheet.getRange(rowNumber, transferredByIndex + 1).setValue('Spreadsheet editor');
+        }
+      } else if (currentStatus === 'Released') {
+        const releasedAtIndex = headers.indexOf('Released At');
+        const releasedByIndex = headers.indexOf('Released by');
+        if (releasedAtIndex === -1 || releasedByIndex === -1) {
+          throw new Error('The Database sheet is missing customer release columns. Run "Set up dashboard sheets" first.');
+        }
+        const releasedAtCell = editedSheet.getRange(rowNumber, releasedAtIndex + 1);
+        let releasedAt = releasedAtCell.getValue();
+        if (!(releasedAt instanceof Date)) {
+          releasedAt = changedAt;
+          releasedAtCell.setValue(releasedAt).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+        }
+        const releasedByCell = editedSheet.getRange(rowNumber, releasedByIndex + 1);
+        if (!releasedByCell.getValue()) releasedByCell.setValue('Spreadsheet editor');
+        if (code && clientName) {
+          saveLinkedServiceReleaseTime_(event.source, code, clientName, releasedAt);
+        }
+      }
       const statusUpdatedAtIndex = headers.indexOf('Status Updated At');
       if (statusUpdatedAtIndex !== -1) {
         editedSheet.getRange(rowNumber, statusUpdatedAtIndex + 1)
@@ -1549,9 +1611,12 @@ function getUnits_(payload) {
       const followUpOwnerUsername = normalizeUsername_(valueAt(row, 'Follow-up Owner'));
       const followUpDueDate = rawValues[index + 1][column('Follow-up Due Date')];
       const followUpCompletedAt = rawValues[index + 1][column('Follow-up Completed At')];
+      const releasedAt = valueAt(row, 'Released At');
+      const transferredBy = valueAt(row, 'Transferred to Branch By');
       const releasedBy = valueAt(row, 'Released by');
       const readyDate = valueAt(row, 'Date Left Technical');
-      const status = valueAt(row, 'Status') || (releasedBy ? 'Released' : readyDate ? 'Ready for Release' : 'In Repair');
+      const status = valueAt(row, 'Status') || (releasedAt ? 'Released' :
+        transferredBy || releasedBy ? 'At Branch' : readyDate ? 'Ready for Release' : 'In Repair');
       return {
         rowNumber: index + 2,
         clientName: valueAt(row, 'Client Name'),
@@ -1559,6 +1624,7 @@ function getUnits_(payload) {
         technicianUsername: normalizeUsername_(technicianUsername),
         unit: valueAt(row, 'Unit'),
         branch: valueAt(row, 'Branch'),
+        currentLocation: valueAt(row, 'Current Location'),
         status: status,
         receivedDate: rawValues[index + 1][receivedDateIndex] instanceof Date
           ? Utilities.formatDate(
@@ -1763,6 +1829,8 @@ function getUnitSnapshot_(sheet, rowNumber) {
     return index === -1 ? '' : values[index] || '';
   };
   const technicianUsername = normalizeUsername_(valueAt('Technician'));
+  const releasedAt = valueAt('Released At');
+  const transferredBy = valueAt('Transferred to Branch By');
   const releasedBy = valueAt('Released by');
   const readyDate = valueAt('Date Left Technical');
   const statusUpdatedAt = rawValues[headers.indexOf('Status Updated At')];
@@ -1772,7 +1840,8 @@ function getUnitSnapshot_(sheet, rowNumber) {
   const followUpOwnerName = followUpOwnerUsername
     ? accountDisplayName_(getAccountNameMap_(sheet.getParent()), followUpOwnerUsername)
     : '';
-  const status = valueAt('Status') || (releasedBy ? 'Released' : readyDate ? 'Ready for Release' : 'In Repair');
+  const status = valueAt('Status') || (releasedAt ? 'Released' :
+    transferredBy || releasedBy ? 'At Branch' : readyDate ? 'Ready for Release' : 'In Repair');
   const hiddenDetails = [
     'Technician Findings',
     'Video Status',
@@ -1788,6 +1857,7 @@ function getUnitSnapshot_(sheet, rowNumber) {
     technicianUsername: technicianUsername,
     unit: valueAt('Unit'),
     branch: valueAt('Branch'),
+    currentLocation: valueAt('Current Location'),
     status: status,
     statusUpdatedAt: statusUpdatedAt instanceof Date
       ? Utilities.formatDate(statusUpdatedAt, timezone, 'yyyy-MM-dd')
@@ -1907,7 +1977,7 @@ function createUnit_(payload) {
   if (!code || !clientName || !unit) {
     throw new Error('Code, client name, and unit are required.');
   }
-  ['Date Left Technical', 'Released by', 'Date Replaced'].forEach(header => {
+  ['Date Left Technical', 'Transferred to Branch By', 'Released At', 'Released by', 'Date Replaced'].forEach(header => {
     if (String(fields[header] || '').trim()) {
       throw new Error('"' + header + '" is recorded only when the unit is transferred out.');
     }
@@ -1972,10 +2042,12 @@ function createUnit_(payload) {
       Math.floor(Date.UTC(today[0], today[1] - 1, today[2]) / 86400000) + 25569;
     const insertValues = headers.map(header => {
       if (header === 'Status') return 'In Repair';
+      if (header === 'Current Location') return 'Technical';
       if (header === 'Previous Status') return '';
       if (header === 'Status Updated At') return new Date();
       if (header === 'Date Transferred to Technical') return transferredDateSerial;
-      if (header === 'Date Left Technical' || header === 'Released by' ||
+      if (header === 'Date Left Technical' || header === 'Transferred to Branch By' ||
+          header === 'Released At' || header === 'Released by' ||
           header === 'Date Replaced' ||
           header === 'Date Transferred to Warehouse' ||
           header === 'Date Transferred from Warehouse to Technical' ||
@@ -2066,7 +2138,7 @@ function updateUnit_(payload) {
   if (!originalCode || !fields || typeof fields !== 'object') {
     throw new Error('The unit record could not be identified.');
   }
-  ['Date Left Technical', 'Released by', 'Date Replaced'].forEach(header => {
+  ['Date Left Technical', 'Transferred to Branch By', 'Released At', 'Released by', 'Date Replaced'].forEach(header => {
     if (String(fields[header] || '').trim()) {
       throw new Error('"' + header + '" is recorded only when the unit is transferred out.');
     }
@@ -2151,10 +2223,13 @@ function updateUnit_(payload) {
     const updates = headers.reduce((result, header, index) => {
       if ([
         'Previous Status',
+        'Current Location',
         'Date Transferred to Technical',
         'Date Transferred to Warehouse',
         'Date Transferred from Warehouse to Technical',
         'Date Left Technical',
+        'Transferred to Branch By',
+        'Released At',
         'Released by',
         'Date Replaced',
         'Technician Before Warehouse',
@@ -2360,7 +2435,7 @@ function markUnitReady_(payload) {
     const rowNumber = findUnitRow_(sheet, codeIndex, code);
     const statusCell = sheet.getRange(rowNumber, statusIndex + 1);
     const currentStatus = String(statusCell.getDisplayValue()).trim();
-    if (['Released', 'Pulled Out'].includes(currentStatus)) {
+    if (['At Branch', 'Released', 'Pulled Out'].includes(currentStatus)) {
       throw new Error('This unit has already left the technical department.');
     }
     if (!['In Repair', 'Ready for Release'].includes(currentStatus)) {
@@ -2404,9 +2479,9 @@ function transferUnitOut_(payload) {
     const statusIndex = headers.indexOf('Status');
     const previousStatusIndex = headers.indexOf('Previous Status');
     const dateLeftTechnicalIndex = headers.indexOf('Date Left Technical');
-    const releasedByIndex = headers.indexOf('Released by');
-    if ([codeIndex, statusIndex, previousStatusIndex, dateLeftTechnicalIndex, releasedByIndex].includes(-1)) {
-      throw new Error('The Database sheet is missing the Code, Status, Previous Status, Date Left Technical, or Released by column.');
+    const transferredByIndex = headers.indexOf('Transferred to Branch By');
+    if ([codeIndex, statusIndex, previousStatusIndex, dateLeftTechnicalIndex, transferredByIndex].includes(-1)) {
+      throw new Error('The Database sheet is missing a required branch transfer column. Run "Set up dashboard sheets" first.');
     }
 
     const accountsSheet = spreadsheet.getSheetByName(ACCOUNTS_SHEET);
@@ -2436,8 +2511,8 @@ function transferUnitOut_(payload) {
       const dateSerial = Math.floor(Date.UTC(today[0], today[1] - 1, today[2]) / 86400000) + 25569;
       dateLeftTechnicalCell.setValue(dateSerial).setNumberFormat('yyyy-mm-dd');
     }
-    sheet.getRange(rowNumber, releasedByIndex + 1).setValue(accountName);
-    const finalStatus = currentStatus === 'Pull Out' ? 'Pulled Out' : 'Released';
+    sheet.getRange(rowNumber, transferredByIndex + 1).setValue(accountName);
+    const finalStatus = currentStatus === 'Pull Out' ? 'Pulled Out' : 'At Branch';
     const clientNameIndex = headers.indexOf('Client Name');
     const clientName = clientNameIndex === -1
       ? ''
@@ -2446,15 +2521,75 @@ function transferUnitOut_(payload) {
     logActivity_(
       spreadsheet,
       username,
-      finalStatus === 'Released' ? 'Unit released' : 'Unit pulled out',
+      finalStatus === 'At Branch' ? 'Unit transferred to branch' : 'Unit pulled out',
       code,
       clientName,
-      currentStatus + ' → ' + finalStatus + '; released by ' + accountName
+      currentStatus + ' → ' + finalStatus + '; transferred by ' + accountName
     );
+    invalidateServicesCache_();
     return {
       transferredOut: true,
       status: finalStatus,
       code: code,
+      transferredBy: accountName,
+      unit: getUnitSnapshot_(sheet, rowNumber),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function releaseUnitToCustomer_(payload) {
+  const username = requireSession_(payload && payload.token);
+  const code = String(payload && payload.code || '').trim();
+  if (!code) throw new Error('The unit record could not be identified.');
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('Another unit is being updated. Please try again.');
+  try {
+    const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = spreadsheet.getSheetByName(DATABASE_SHEET);
+    if (!sheet) throw new Error('The "Database" worksheet was not found.');
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn())
+      .getDisplayValues()[0].map(value => String(value).trim());
+    const codeIndex = headers.indexOf('Code');
+    const statusIndex = headers.indexOf('Status');
+    const previousStatusIndex = headers.indexOf('Previous Status');
+    const releasedAtIndex = headers.indexOf('Released At');
+    const releasedByIndex = headers.indexOf('Released by');
+    if ([codeIndex, statusIndex, previousStatusIndex, releasedAtIndex, releasedByIndex].includes(-1)) {
+      throw new Error('The Database sheet is missing customer release columns. Run "Set up dashboard sheets" first.');
+    }
+
+    const rowNumber = findUnitRow_(sheet, codeIndex, code);
+    const currentStatus = String(sheet.getRange(rowNumber, statusIndex + 1).getDisplayValue()).trim();
+    if (!['At Branch', 'Pulled Out'].includes(currentStatus)) {
+      throw new Error('Only units at a branch can be released to the customer.');
+    }
+
+    const releasedAt = new Date();
+    const accountName = accountDisplayName_(getAccountNameMap_(spreadsheet), username) || username;
+    sheet.getRange(rowNumber, releasedAtIndex + 1)
+      .setValue(releasedAt)
+      .setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    sheet.getRange(rowNumber, releasedByIndex + 1).setValue(accountName);
+    setUnitStatus_(sheet, rowNumber, statusIndex, previousStatusIndex, 'Released', username);
+
+    const clientNameIndex = headers.indexOf('Client Name');
+    logActivity_(
+      spreadsheet,
+      username,
+      'Unit released to customer',
+      code,
+      clientNameIndex === -1 ? '' : sheet.getRange(rowNumber, clientNameIndex + 1).getDisplayValue(),
+      currentStatus + ' → Released; released by ' + accountName
+    );
+    invalidateServicesCache_();
+    return {
+      released: true,
+      status: 'Released',
+      code: code,
+      releasedAt: releasedAt.toISOString(),
       releasedBy: accountName,
       unit: getUnitSnapshot_(sheet, rowNumber),
     };
@@ -2551,7 +2686,7 @@ function markUnitForWarehouse_(payload) {
 }
 
 function isTerminalUnitStatus_(status) {
-  return ['Released', 'Pulled Out', 'Replaced'].includes(String(status || '').trim());
+  return ['At Branch', 'Released', 'Pulled Out', 'Replaced'].includes(String(status || '').trim());
 }
 
 function updateUnitTerminalMetadata_(sheet, rowNumber, headers, previousStatus, nextStatus, changedAt) {
@@ -2585,6 +2720,7 @@ function setUnitStatus_(sheet, rowNumber, statusIndex, previousStatusIndex, next
   applyWarehouseTransition_(sheet, rowNumber, previousStatus, nextStatus);
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn())
     .getDisplayValues()[0].map(value => String(value).trim());
+  updateUnitLocationForStatus_(sheet, rowNumber, headers, nextStatus);
   const changedAt = new Date();
   const followUpCompleted = updateUnitTerminalMetadata_(
     sheet,
@@ -2627,6 +2763,29 @@ function setUnitStatus_(sheet, rowNumber, statusIndex, previousStatusIndex, next
       'Automatically completed because the unit status changed to ' + nextStatus
     );
   }
+}
+
+function updateUnitLocationForStatus_(sheet, rowNumber, headers, status) {
+  const locationIndex = headers.indexOf('Current Location');
+  if (locationIndex === -1) {
+    throw new Error('The Database sheet is missing the Current Location column. Run "Set up dashboard sheets" first.');
+  }
+
+  let location = '';
+  if (status === 'Warehouse') {
+    location = 'Warehouse';
+  } else if (['In Repair', 'Ready for Release', 'For Warehouse', 'For Replacement', 'Pull Out'].includes(status)) {
+    location = 'Technical';
+  } else if (['At Branch', 'Pulled Out'].includes(status)) {
+    const branchIndex = headers.indexOf('Branch');
+    if (branchIndex === -1) throw new Error('The Database sheet is missing the Branch column.');
+    location = String(sheet.getRange(rowNumber, branchIndex + 1).getDisplayValue() || '').trim() || 'Unknown';
+  } else if (['Released', 'Replaced'].includes(status)) {
+    location = 'Customer';
+  } else {
+    return;
+  }
+  sheet.getRange(rowNumber, locationIndex + 1).setValue(location);
 }
 
 function requireWarehouseTechnician_(spreadsheet) {
@@ -2835,7 +2994,7 @@ function requestUnitTakeover_(payload) {
 
     const rowNumber = findUnitRow_(database, codeIndex, code);
     const status = String(database.getRange(rowNumber, statusIndex + 1).getDisplayValue()).trim();
-    if (['Released', 'Pulled Out', 'Replaced'].includes(status)) {
+    if (isTerminalUnitStatus_(status)) {
       throw new Error('A unit that has left the workstation cannot be taken over.');
     }
     const technicianCell = database.getRange(rowNumber, technicianIndex + 1);
@@ -2979,7 +3138,7 @@ function reviewUnitTakeover_(payload) {
 
     let finalDecision = decision === 'approve' ? 'Approved' : 'Declined';
     if (decision === 'approve' &&
-        (['Released', 'Pulled Out', 'Replaced'].includes(unitStatus) ||
+        (isTerminalUnitStatus_(unitStatus) ||
           currentTechnician !== previousTechnician ||
           !context.technicians.some(technician => technician.username === requestedBy))) {
       finalDecision = 'Superseded';
@@ -3237,12 +3396,13 @@ function invalidateServicesCache_() {
   CacheService.getScriptCache().removeAll([
     'motherbox-services-v6',
     'motherbox-services-v7',
+    'motherbox-services-v8',
   ]);
 }
 
 function getCachedServices_(spreadsheet, refresh) {
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'motherbox-services-v7';
+  const cacheKey = 'motherbox-services-v8';
   const cached = refresh ? null : cache.get(cacheKey);
   if (cached) return JSON.parse(decodeURIComponent(cached));
 
@@ -3264,6 +3424,8 @@ function getCachedServices_(spreadsheet, refresh) {
   const databaseHeaders = databaseValues[0].map(value => String(value).trim());
   const databaseCodeIndex = databaseHeaders.indexOf('Code');
   const databaseStatusIndex = databaseHeaders.indexOf('Status');
+  const databaseReleasedAtIndex = databaseHeaders.indexOf('Released At');
+  const databaseTransferredByIndex = databaseHeaders.indexOf('Transferred to Branch By');
   const databaseReleasedByIndex = databaseHeaders.indexOf('Released by');
   const databaseReadyDateIndex = databaseHeaders.indexOf('Date Left Technical');
   if (databaseCodeIndex === -1 || databaseStatusIndex === -1) {
@@ -3275,11 +3437,14 @@ function getCachedServices_(spreadsheet, refresh) {
     const code = String(row[databaseCodeIndex] || '').trim().toLowerCase();
     if (!code) return;
     const status = String(row[databaseStatusIndex] || '').trim() ||
-      (databaseReleasedByIndex !== -1 && row[databaseReleasedByIndex]
+      (databaseReleasedAtIndex !== -1 && row[databaseReleasedAtIndex]
         ? 'Released'
-        : databaseReadyDateIndex !== -1 && row[databaseReadyDateIndex]
-          ? 'Ready for Release'
-          : 'In Repair');
+        : databaseTransferredByIndex !== -1 && row[databaseTransferredByIndex] ||
+          databaseReleasedByIndex !== -1 && row[databaseReleasedByIndex]
+          ? 'At Branch'
+          : databaseReadyDateIndex !== -1 && row[databaseReadyDateIndex]
+            ? 'Ready for Release'
+            : 'In Repair');
     const matches = databaseStatuses.get(code) || [];
     matches.push(status);
     databaseStatuses.set(code, matches);
@@ -3290,18 +3455,21 @@ function getCachedServices_(spreadsheet, refresh) {
     const matchingStatuses = databaseStatuses.get(code.toLowerCase()) || [];
     const savedStatus = String(row[column('Status')] || '').trim();
     const databaseStatus = matchingStatuses.length === 1 ? matchingStatuses[0] : '';
-    const savedReleased = savedStatus.toLowerCase() === 'released';
+    const unitAtBranch = databaseStatus === 'At Branch';
+    const savedReleased = !unitAtBranch && savedStatus.toLowerCase() === 'released';
     const status = savedReleased
       ? 'Released'
       : matchingStatuses.length > 1
         ? 'AMBIGUOUS DATABASE CODE'
+        : unitAtBranch
+          ? 'At Branch'
         : ['Pull Out', 'Pulled Out'].includes(databaseStatus)
           ? databaseStatus
           : databaseStatus === 'Released'
             ? 'Released'
             : databaseStatus || savedStatus;
     const addedAt = row[column('Added At')];
-    const releasedAt = row[column('Released At')];
+    const releasedAt = unitAtBranch ? '' : row[column('Released At')];
     const paymentValue = row[column('Payment')];
     return {
       rowNumber: index + 2,
@@ -3379,7 +3547,9 @@ function saveLinkedServiceReleaseTime_(spreadsheet, code, clientName, releasedAt
       sheet.getRange(rowNumber, statusIndex + 1).setValue('Released');
       updated = true;
     }
-    if (!row[releasedAtIndex]) {
+    const previousReleasedAt = row[releasedAtIndex];
+    if (!(previousReleasedAt instanceof Date) ||
+        previousReleasedAt.getTime() !== releasedAt.getTime()) {
       sheet.getRange(rowNumber, releasedAtIndex + 1)
         .setValue(releasedAt)
         .setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -3751,15 +3921,24 @@ function createService_(payload) {
       throw new Error('This code matches multiple Database records. Ask an administrator to resolve the duplicates.');
     }
     if (matchingRows.length === 1) {
+      const databaseReleasedAtIndex = databaseHeaders.indexOf('Released At');
+      const databaseTransferredByIndex = databaseHeaders.indexOf('Transferred to Branch By');
       const databaseReleasedByIndex = databaseHeaders.indexOf('Released by');
       const databaseReadyDateIndex = databaseHeaders.indexOf('Date Left Technical');
       const databaseStatus = String(matchingRows[0][databaseStatusIndex] || '').trim() ||
-        (databaseReleasedByIndex !== -1 && matchingRows[0][databaseReleasedByIndex]
+        (databaseReleasedAtIndex !== -1 && matchingRows[0][databaseReleasedAtIndex]
           ? 'Released'
-          : databaseReadyDateIndex !== -1 && matchingRows[0][databaseReadyDateIndex]
-            ? 'Ready for Release'
-            : 'In Repair');
-      const serviceStatus = databaseStatus === 'Pulled Out' ? 'Pull Out' : databaseStatus;
+          : databaseTransferredByIndex !== -1 && matchingRows[0][databaseTransferredByIndex] ||
+            databaseReleasedByIndex !== -1 && matchingRows[0][databaseReleasedByIndex]
+            ? 'At Branch'
+            : databaseReadyDateIndex !== -1 && matchingRows[0][databaseReadyDateIndex]
+              ? 'Ready for Release'
+              : 'In Repair');
+      const serviceStatus = databaseStatus === 'Pulled Out'
+        ? 'Pull Out'
+        : databaseStatus === 'At Branch'
+          ? 'Ready for Release'
+          : databaseStatus;
       if (clean.Status !== serviceStatus) {
         throw new Error('This code is in the Database. Update its status in WorkStation first, then use that status here.');
       }
@@ -4034,14 +4213,19 @@ function readyService_(payload) {
     let databaseMatch = null;
     if (databaseMatches.length === 1) {
       databaseMatch = databaseMatches[0];
+      const releasedAtIndex = databaseHeaders.indexOf('Released At');
+      const transferredByIndex = databaseHeaders.indexOf('Transferred to Branch By');
       const releasedByIndex = databaseHeaders.indexOf('Released by');
       const readyDateIndex = databaseHeaders.indexOf('Date Left Technical');
       const databaseStatus = String(databaseMatch.row[databaseStatusIndex] || '').trim() ||
-        (releasedByIndex !== -1 && databaseMatch.row[releasedByIndex]
+        (releasedAtIndex !== -1 && databaseMatch.row[releasedAtIndex]
           ? 'Released'
-          : readyDateIndex !== -1 && databaseMatch.row[readyDateIndex]
-            ? 'Ready for Release'
-            : 'In Repair');
+          : transferredByIndex !== -1 && databaseMatch.row[transferredByIndex] ||
+            releasedByIndex !== -1 && databaseMatch.row[releasedByIndex]
+            ? 'At Branch'
+            : readyDateIndex !== -1 && databaseMatch.row[readyDateIndex]
+              ? 'Ready for Release'
+              : 'In Repair');
       currentStatus = ['Pull Out', 'Pulled Out'].includes(databaseStatus)
         ? databaseStatus
         : databaseStatus === 'Released' || savedStatus === 'Released'
@@ -4161,14 +4345,19 @@ function releaseService_(payload) {
     }
     let effectiveStatus = status;
     if (matches.length === 1) {
+      const releasedAtIndex = databaseHeaders.indexOf('Released At');
+      const transferredByIndex = databaseHeaders.indexOf('Transferred to Branch By');
       const releasedByIndex = databaseHeaders.indexOf('Released by');
       const readyDateIndex = databaseHeaders.indexOf('Date Left Technical');
       const databaseStatus = String(matches[0][statusIndex] || '').trim() ||
-        (releasedByIndex !== -1 && matches[0][releasedByIndex]
+        (releasedAtIndex !== -1 && matches[0][releasedAtIndex]
           ? 'Released'
-          : readyDateIndex !== -1 && matches[0][readyDateIndex]
-            ? 'Ready for Release'
-            : 'In Repair');
+          : transferredByIndex !== -1 && matches[0][transferredByIndex] ||
+            releasedByIndex !== -1 && matches[0][releasedByIndex]
+            ? 'At Branch'
+            : readyDateIndex !== -1 && matches[0][readyDateIndex]
+              ? 'Ready for Release'
+              : 'In Repair');
       effectiveStatus = ['Pull Out', 'Pulled Out'].includes(databaseStatus)
         ? databaseStatus
         : databaseStatus === 'Released' || status === 'Released'
@@ -4177,6 +4366,9 @@ function releaseService_(payload) {
     }
     if (effectiveStatus === 'Released') {
       return { released: true, alreadyReleased: true, code: code };
+    }
+    if (effectiveStatus === 'At Branch') {
+      throw new Error('Release the unit to the customer in WorkStation first.');
     }
     if (['Pull Out', 'Pulled Out'].includes(effectiveStatus)) {
       throw new Error('A pulled-out unit cannot be marked released for commission.');
