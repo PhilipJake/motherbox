@@ -493,13 +493,16 @@
     .report-results { margin-top: 18px; }
     .report-summary {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       border: 1px solid var(--line);
     }
     .report-summary-item { min-height: 74px; padding: 14px 16px; }
     .report-summary-item + .report-summary-item { border-left: 1px solid var(--line); }
+    .report-summary-item:nth-child(5n + 1) { border-left: 0; }
+    .report-summary-item:nth-child(n + 6) { border-top: 1px solid var(--line); }
     .report-summary-value { margin-top: 7px; font: 22px var(--mono); }
     .report-summary-label { color: var(--dim); font: 8px var(--mono); letter-spacing: .05em; }
+    .report-table-kicker { margin-top: 18px; }
     .report-table-wrap { max-height: 360px; overflow: auto; margin-top: 18px; border: 1px solid var(--line); }
     .report-table { width: 100%; border-collapse: collapse; font-size: 11px; }
     .report-table th, .report-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -508,7 +511,7 @@
     .progress-report { margin-top: 18px; padding: 25px 27px 24px; }
     .progress-report-status { margin-top: 18px; color: var(--dim); font: 10px var(--mono); }
     .progress-report-status.is-error { color: #ff7597; }
-    .progress-report-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; }
+    .progress-report-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
     .progress-report-actions[hidden] { display: none; }
 
     @media (max-width: 760px) {
@@ -516,8 +519,9 @@
       .monthly-report .panel-heading { align-items: flex-start; flex-direction: column; }
       .progress-report .panel-heading { align-items: flex-start; flex-direction: column; }
       .report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .report-summary-item:nth-child(3) { border-left: 0; border-top: 1px solid var(--line); }
-      .report-summary-item:nth-child(4) { border-top: 1px solid var(--line); }
+      .report-summary-item:nth-child(odd) { border-left: 0; }
+      .report-summary-item:nth-child(even) { border-left: 1px solid var(--line); }
+      .report-summary-item:nth-child(n + 3) { border-top: 1px solid var(--line); }
     }
 
     @media print {
@@ -534,6 +538,8 @@
       .report-table th, .report-table td { border-color: #999; color: #111; }
       .report-summary { border-color: #999; }
       .report-summary-item + .report-summary-item { border-left-color: #999; }
+      .report-summary-item:nth-child(5n + 1) { border-left: 0; }
+      .report-summary-item:nth-child(n + 6) { border-top-color: #999; }
       .report-summary-label { color: #555; }
     }
 
@@ -2598,7 +2604,7 @@
     .payout-request-button:hover { background: var(--cyan-soft); }
     .payout-request-button[data-action="release"] { color: var(--lime); border-color: rgba(195, 236, 133, .32); }
     .payout-request-empty { margin: 0; padding: 20px; color: var(--muted); border: 1px dashed var(--line); font: 9px var(--mono); text-align: center; }
-    .commission-pdf-dialog {
+    .report-pdf-dialog {
       width: min(1400px, calc(100vw - 32px));
       height: min(92vh, 1000px);
       height: min(92dvh, 1000px);
@@ -2606,7 +2612,14 @@
       max-height: 92dvh;
       overflow: hidden;
     }
-    .commission-pdf-dialog .unit-dialog-frame {
+    .progress-report-pdf-dialog {
+      width: min(1120px, calc(100vw - 48px));
+      height: min(86vh, 900px);
+      height: min(86dvh, 900px);
+      max-height: 86vh;
+      max-height: 86dvh;
+    }
+    .report-pdf-dialog .unit-dialog-frame {
       display: grid;
       grid-template-rows: auto auto minmax(0, 1fr);
       box-sizing: border-box;
@@ -2614,11 +2627,11 @@
       height: 100%;
       min-height: 0;
     }
-    .commission-pdf-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
-    .commission-pdf-heading h2 { margin: 7px 0 0; font-size: 20px; font-weight: 400; }
-    .commission-pdf-heading h2 span { color: var(--cyan); }
-    .commission-pdf-heading .unit-action-button { flex: 0 0 auto; }
-    .commission-pdf-preview {
+    .report-pdf-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+    .report-pdf-heading h2 { margin: 7px 0 0; font-size: 20px; font-weight: 400; }
+    .report-pdf-heading h2 span { color: var(--cyan); }
+    .report-pdf-heading .unit-action-button { flex: 0 0 auto; }
+    .report-pdf-preview {
       display: block;
       width: 100%;
       height: 100%;
@@ -2626,7 +2639,82 @@
       border: 1px solid var(--line);
       background: #e8eef0;
     }
-    .commission-pdf-dialog .unit-dialog-close:disabled { cursor: wait; opacity: .5; }
+    .motherbox-pdf-viewer {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: rgba(7, 11, 15, .55);
+    }
+    .motherbox-pdf-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--line);
+      background: #111922;
+    }
+    .motherbox-pdf-viewer-brand { display: flex; flex-direction: column; gap: 3px; }
+    .motherbox-pdf-viewer-brand span { color: var(--cyan); font: 9px var(--mono); letter-spacing: .08em; }
+    .motherbox-pdf-viewer-brand small { color: var(--muted); font: 7px var(--mono); letter-spacing: .06em; }
+    .motherbox-pdf-control-group { display: flex; align-items: center; gap: 6px; }
+    .motherbox-pdf-control {
+      min-height: 30px;
+      padding: 5px 8px;
+      border: 1px solid var(--line-bright);
+      background: rgba(98, 220, 226, .04);
+      color: var(--cyan);
+      cursor: pointer;
+      font: 8px var(--mono);
+      letter-spacing: .04em;
+    }
+    .motherbox-pdf-control:hover:not(:disabled) { background: var(--cyan-soft); }
+    .motherbox-pdf-control:disabled { cursor: default; opacity: .4; }
+    .motherbox-pdf-page-number {
+      box-sizing: border-box;
+      width: 48px;
+      height: 30px;
+      border: 1px solid var(--line);
+      background: rgba(7, 11, 15, .75);
+      color: var(--text);
+      text-align: center;
+      font: 9px var(--mono);
+    }
+    .motherbox-pdf-page-total, .motherbox-pdf-zoom-label {
+      color: var(--muted);
+      font: 8px var(--mono);
+      white-space: nowrap;
+    }
+    .motherbox-pdf-zoom { width: 30px; padding: 4px; font-size: 13px; }
+    .motherbox-pdf-zoom-label { min-width: 32px; text-align: center; }
+    .motherbox-pdf-stage {
+      position: relative;
+      display: flex;
+      min-height: 0;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 18px;
+      background: #e8eef0;
+    }
+    .motherbox-pdf-stage canvas {
+      flex: 0 0 auto;
+      max-width: none;
+      background: #FFFFFF;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, .3);
+    }
+    .motherbox-pdf-message { padding: 24px; color: #526573; font: 10px var(--mono); text-align: center; }
+    .motherbox-pdf-page-status {
+      padding: 7px 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font: 8px var(--mono);
+      text-align: right;
+    }
+    .report-pdf-dialog .unit-dialog-close:disabled { cursor: wait; opacity: .5; }
 
     @media (max-width: 760px) {
       .units-heading { align-items: flex-start; flex-direction: column; }
@@ -2677,11 +2765,15 @@
       .service-review-actions { flex-direction: column-reverse; }
       .commission-request-dialog-actions { flex-direction: column-reverse; }
       .commission-request-dialog-actions .unit-action-button { width: 100%; }
+      .progress-report-pdf-dialog { width: calc(100vw - 20px); }
+      .motherbox-pdf-toolbar { justify-content: center; }
+      .motherbox-pdf-viewer-brand { width: 100%; align-items: center; }
+      .motherbox-pdf-stage { padding: 8px; }
       .payout-request-card { grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; padding: 12px; }
       .payout-request-amount { font-size: 14px; }
       .payout-request-actions { justify-content: stretch; }
       .payout-request-actions .payout-request-button { flex: 1 1 100%; }
-      .commission-pdf-dialog { height: 88vh; height: 88dvh; }
-      .commission-pdf-heading { align-items: flex-start; flex-direction: column; }
-      .commission-pdf-heading .unit-action-button { width: 100%; }
+      .report-pdf-dialog { height: 88vh; height: 88dvh; }
+      .report-pdf-heading { align-items: flex-start; flex-direction: column; }
+      .report-pdf-heading .unit-action-button { width: 100%; }
     }

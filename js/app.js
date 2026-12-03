@@ -176,21 +176,42 @@
     return reportLogoPromise;
   }
 
+  function addReportPageFurniture(pdf, title, motherBoxLogo, margin, pageWidth, pageHeight) {
+    const pageCount = pdf.getNumberOfPages();
+    for (let page = 1; page <= pageCount; page += 1) {
+      pdf.setPage(page);
+      if (page > 1) {
+        pdf.setFillColor(20, 37, 54);
+        pdf.rect(0, 0, pageWidth, 20, 'F');
+        pdf.addImage(motherBoxLogo, 'PNG', margin, 4, 11, 11);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8);
+        pdf.setTextColor(255, 255, 255);
+        pdf.text('MOTHERBOX', margin + 14, 9);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7);
+        pdf.text(title, margin + 14, 15);
+      }
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(6.5);
+      pdf.setTextColor(105, 117, 128);
+      pdf.text('MotherBox  |  ' + title, margin, pageHeight - 4);
+      pdf.text('Page ' + page + ' of ' + pageCount, pageWidth - margin, pageHeight - 4, {
+        align: 'right',
+      });
+    }
+  }
+
   function buildMonthlyUnitReportPdf(jsPDF, report, motherBoxLogo) {
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const margin = 9;
     const monthLabel = getReportMonthLabel(report.month);
+    const monthlyActivity = report.monthlyActivity || {};
+    const currentSnapshot = report.currentSnapshot || {};
     const statusCounts = report.statusCounts || {};
     const technicianCounts = report.technicianCounts || {};
-    const branchOrPulledOut = typeof report.branchOrPulledOutCount === 'number'
-      ? report.branchOrPulledOutCount
-      : (statusCounts['At Branch'] || 0) +
-        (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
-    const releasedToCustomer = typeof report.releasedToCustomerCount === 'number'
-      ? report.releasedToCustomerCount
-      : statusCounts.Released || 0;
 
     pdf.setFillColor(20, 37, 54);
     pdf.rect(0, 0, pageWidth, 23, 'F');
@@ -201,7 +222,7 @@
     pdf.text('MOTHERBOX', margin + 19, 10);
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(9);
-    pdf.text('Monthly Unit Report', margin + 19, 17);
+    pdf.text('Monthly Operations Report', margin + 19, 17);
     pdf.setFontSize(7);
     pdf.text('Generated ' + new Date(report.generatedAt).toLocaleString(),
       pageWidth - margin, 10, { align: 'right' });
@@ -213,32 +234,49 @@
       pageWidth / 2, 30);
 
     const metrics = [
-      ['UNITS TRANSFERRED', String(report.totalUnits || 0)],
-      ['IN REPAIR', String(statusCounts['In Repair'] || 0)],
-      ['READY FOR BRANCH TRANSFER', String(statusCounts['Ready for Release'] || 0)],
-      ['AT BRANCH / PULL-OUT', String(branchOrPulledOut)],
-      ['RELEASED TO CUSTOMER', String(releasedToCustomer)],
+      ['UNITS REGISTERED', String(monthlyActivity.unitsRegistered || 0)],
+      ['TECHNICAL TRANSFERS', String(monthlyActivity.technicalTransfers || report.totalUnits || 0)],
+      ['TECHNICAL COMPLETIONS', String(monthlyActivity.technicalCompletions || 0)],
+      ['BRANCH HANDOFFS', String(monthlyActivity.branchTransfers || 0)],
+      ['CUSTOMER RELEASES', String(monthlyActivity.customerReleases || 0)],
+      ['UNITS REPLACED', String(monthlyActivity.replacements || 0)],
+      ['REPAIR UPDATES', String(monthlyActivity.repairUpdates || 0)],
+      ['FOLLOW-UPS COMPLETED', String(monthlyActivity.followUpsCompleted || 0)],
+      ['OPEN / >30 DAYS', (currentSnapshot.openUnits || 0) + ' / ' +
+        (currentSnapshot.agedOpenUnits || 0)],
+      ['OVERDUE FOLLOW-UPS', String(currentSnapshot.overdueFollowUps || 0)],
     ];
     const gap = 3;
-    const cardWidth = (pageWidth - margin * 2 - gap * (metrics.length - 1)) /
-      metrics.length;
+    const columns = 5;
+    const cardWidth = (pageWidth - margin * 2 - gap * (columns - 1)) / columns;
     metrics.forEach((metric, index) => {
-      const x = margin + index * (cardWidth + gap);
+      const row = Math.floor(index / columns);
+      const column = index % columns;
+      const x = margin + column * (cardWidth + gap);
+      const y = 36 + row * 19;
       pdf.setFillColor(238, 244, 246);
-      pdf.roundedRect(x, 36, cardWidth, 16, 1.5, 1.5, 'F');
+      pdf.roundedRect(x, y, cardWidth, 16, 1.5, 1.5, 'F');
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(6);
       pdf.setTextColor(28, 120, 128);
-      pdf.text(metric[0], x + 3, 42);
+      pdf.text(metric[0], x + 3, y + 6);
       pdf.setFontSize(9);
       pdf.setTextColor(20, 37, 54);
-      pdf.text(metric[1], x + 3, 48);
+      pdf.text(metric[1], x + 3, y + 12);
     });
 
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(5.5);
+    pdf.setTextColor(90, 104, 115);
+    pdf.text(
+      'Activity figures use recorded events; backlog and overdue counts are live at generation, not historical month-end. Aging is based on date received.',
+      margin,
+      75
+    );
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8);
     pdf.setTextColor(20, 37, 54);
-    pdf.text('STATUS & TECHNICIAN SUMMARY', margin, 60);
+    pdf.text('CURRENT STATUS & ASSIGNMENTS / MONTHLY TECHNICAL INTAKE', margin, 83);
     const statusRows = Object.keys(statusCounts).sort().map(status => [
       status,
       String(statusCounts[status]),
@@ -258,10 +296,10 @@
       ...(technicianRows[index] || ['', '']),
     ]);
     pdf.autoTable({
-      startY: 62,
+      startY: 85,
       head: [['Current status', 'Units', 'Technician', 'Units assigned']],
       body: summaryRows,
-      margin: { left: margin, right: margin, bottom: 14 },
+      margin: { left: margin, right: margin, top: 25, bottom: 14 },
       theme: 'grid',
       styles: {
         font: 'helvetica',
@@ -280,14 +318,14 @@
     });
 
     let sectionY = pdf.lastAutoTable.finalY + 7;
-    if (sectionY + 12 > pageHeight - 14) {
+    if (sectionY + 25 > pageHeight - 14) {
       pdf.addPage();
-      sectionY = 20;
+      sectionY = 28;
     }
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8);
     pdf.setTextColor(20, 37, 54);
-    pdf.text('UNIT DETAILS', margin, sectionY);
+    pdf.text('TECHNICAL INTAKE DETAILS', margin, sectionY);
     const detailRows = (report.records || []).map(record => [
       record.code || '',
       record.transferredDate || '',
@@ -296,18 +334,20 @@
       record.branch || '',
       record.concern || '',
       record.technician || 'Unassigned',
+      [record.lastFollowUpCompletedAt, record.lastFollowUpCompletedBy]
+        .filter(Boolean).join(' / '),
       record.status || '',
     ]);
     pdf.autoTable({
       startY: sectionY + 2,
       head: [[
         'Code', 'Transferred to Technical', 'Client', 'Unit', 'Branch',
-        'Reported issue', 'Technician', 'Current status',
+        'Reported issue', 'Technician', 'Last follow-up', 'Current status',
       ]],
       body: detailRows.length
         ? detailRows
-        : [['', '', 'No units recorded', '', '', '', '', '']],
-      margin: { left: margin, right: margin, top: 12, bottom: 14 },
+        : [['', '', 'No units recorded', '', '', '', '', '', '']],
+      margin: { left: margin, right: margin, top: 25, bottom: 14 },
       theme: 'grid',
       styles: {
         font: 'helvetica',
@@ -320,26 +360,73 @@
       headStyles: { fillColor: [20, 37, 54], textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [244, 247, 248] },
       columnStyles: {
-        0: { cellWidth: 30, overflow: 'ellipsize' },
-        1: { cellWidth: 27 },
-        2: { cellWidth: 38 },
-        3: { cellWidth: 35 },
-        4: { cellWidth: 26 },
-        5: { cellWidth: 54 },
-        6: { cellWidth: 37 },
-        7: { cellWidth: 'auto' },
+        0: { cellWidth: 25, overflow: 'ellipsize' },
+        1: { cellWidth: 25 },
+        2: { cellWidth: 32 },
+        3: { cellWidth: 30 },
+        4: { cellWidth: 22 },
+        5: { cellWidth: 48 },
+        6: { cellWidth: 31 },
+        7: { cellWidth: 35 },
+        8: { cellWidth: 'auto' },
       },
     });
 
-    const pageCount = pdf.getNumberOfPages();
-    for (let page = 1; page <= pageCount; page += 1) {
-      pdf.setPage(page);
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(6.5);
-      pdf.setTextColor(105, 117, 128);
-      pdf.text('MotherBox  |  Monthly Unit Report  |  ' + monthLabel, margin, pageHeight - 4);
-      pdf.text('Page ' + page + ' of ' + pageCount, pageWidth - margin, pageHeight - 4, { align: 'right' });
+    let activityY = pdf.lastAutoTable.finalY + 7;
+    if (activityY + 25 > pageHeight - 14) {
+      pdf.addPage();
+      activityY = 28;
     }
+    const unitActivities = report.unitActivities || [];
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(20, 37, 54);
+    pdf.text('UNIT ACTIVITY DURING PERIOD  /  ' + unitActivities.length + ' EVENTS', margin, activityY);
+    pdf.autoTable({
+      startY: activityY + 2,
+      head: [['Date', 'Code', 'Unit', 'Client', 'Activity', 'User', 'Details']],
+      body: unitActivities.length
+        ? unitActivities.map(activity => [
+          activity.timestamp || '',
+          activity.code || '',
+          activity.unit || '',
+          activity.clientName || '',
+          activity.action || '',
+          activity.user || '',
+          activity.details || '',
+        ])
+        : [['', '', '', '', 'No unit activity logged', '', '']],
+      margin: { left: margin, right: margin, top: 25, bottom: 14 },
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 6.5,
+        cellPadding: 1.2,
+        overflow: 'linebreak',
+        textColor: [35, 49, 61],
+        valign: 'top',
+      },
+      headStyles: { fillColor: [20, 37, 54], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [244, 247, 248] },
+      columnStyles: {
+        0: { cellWidth: 29 },
+        1: { cellWidth: 23, overflow: 'ellipsize' },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 34 },
+        4: { cellWidth: 42 },
+        5: { cellWidth: 28 },
+        6: { cellWidth: 'auto' },
+      },
+    });
+
+    addReportPageFurniture(
+      pdf,
+      'Monthly Operations Report  |  ' + monthLabel,
+      motherBoxLogo,
+      margin,
+      pageWidth,
+      pageHeight
+    );
     return pdf;
   }
 
@@ -354,30 +441,29 @@
     currentMonthlyReport = report;
     const title = document.getElementById('monthly-report-title');
     if (title) title.textContent =
-      'Monthly unit report — ' + getReportMonthLabel(report.month);
+      'Monthly operations report — ' + getReportMonthLabel(report.month);
     const summary = document.getElementById('report-summary');
     const tableBody = document.getElementById('report-table-body');
-    if (!summary || !tableBody) return;
+    const activityTableBody = document.getElementById('report-activity-table-body');
+    if (!summary || !tableBody || !activityTableBody) return;
 
     summary.replaceChildren();
     tableBody.replaceChildren();
-    const statusCounts = report.statusCounts || {};
-    const branchOrPulledOut = typeof report.branchOrPulledOutCount === 'number'
-      ? report.branchOrPulledOutCount
-      : (statusCounts['At Branch'] || 0) +
-        (statusCounts['Pull Out'] || 0) + (statusCounts['Pulled Out'] || 0);
-    const releasedToCustomer = typeof report.releasedToCustomerCount === 'number'
-      ? report.releasedToCustomerCount
-      : statusCounts.Released || 0;
+    activityTableBody.replaceChildren();
+    const monthlyActivity = report.monthlyActivity || {};
+    const currentSnapshot = report.currentSnapshot || {};
     const cards = [
-      ['Units received', report.totalUnits],
-      ['In repair', statusCounts['In Repair'] || 0],
-      ['Ready for branch transfer', statusCounts['Ready for Release'] || 0],
-      ['For replacement', statusCounts['For Replacement'] || 0],
-      ['For warehouse', statusCounts['For Warehouse'] || 0],
-      ['Replaced', statusCounts.Replaced || 0],
-      ['At branch / pull-out statuses', branchOrPulledOut],
-      ['Released to customers', releasedToCustomer],
+      ['Units registered', monthlyActivity.unitsRegistered || 0],
+      ['Technical transfers', monthlyActivity.technicalTransfers || report.totalUnits],
+      ['Technical completions', monthlyActivity.technicalCompletions || 0],
+      ['Branch handoffs', monthlyActivity.branchTransfers || 0],
+      ['Customer releases', monthlyActivity.customerReleases || 0],
+      ['Replacements', monthlyActivity.replacements || 0],
+      ['Repair updates', monthlyActivity.repairUpdates || 0],
+      ['Follow-ups completed', monthlyActivity.followUpsCompleted || 0],
+      ['Open units / over 30 days',
+        (currentSnapshot.openUnits || 0) + ' / ' + (currentSnapshot.agedOpenUnits || 0)],
+      ['Overdue follow-ups', currentSnapshot.overdueFollowUps || 0],
     ];
     cards.forEach(([label, value]) => {
       const item = document.createElement('div');
@@ -395,17 +481,38 @@
     (report.records || []).forEach(record => {
       const row = document.createElement('tr');
       [record.code, record.clientName, record.unit, record.concern, record.branch,
-        record.transferredDate, record.technician || 'Unassigned', record.status].forEach(value => {
+        record.transferredDate, record.technician || 'Unassigned',
+        [record.lastFollowUpCompletedAt, record.lastFollowUpCompletedBy]
+          .filter(Boolean).join(' / '),
+        record.status].forEach(value => {
         const cell = document.createElement('td');
         cell.textContent = value || '—';
         row.append(cell);
       });
       tableBody.append(row);
     });
+    (report.unitActivities || []).forEach(activity => {
+      const row = document.createElement('tr');
+      [
+        activity.timestamp,
+        activity.code,
+        activity.unit,
+        activity.clientName,
+        activity.action,
+        activity.user,
+        activity.details,
+      ].forEach(value => {
+        const cell = document.createElement('td');
+        cell.textContent = value || '—';
+        row.append(cell);
+      });
+      activityTableBody.append(row);
+    });
     document.getElementById('report-results').hidden = false;
     setReportStatus(
       getReportMonthLabel(report.month) + ' report generated. ' +
-      report.totalUnits + ' unit(s) received.',
+      report.totalUnits + ' technical transfer(s); ' +
+      (monthlyActivity.unitsWithActivity || 0) + ' unit(s) with recorded activity.',
       false
     );
   }
@@ -441,7 +548,7 @@
         loadReportLogo(),
       ]);
       const pdf = buildMonthlyUnitReportPdf(jsPDF, currentMonthlyReport, logo);
-      pdf.save('motherbox-monthly-unit-report-' + currentMonthlyReport.month + '.pdf');
+      pdf.save('motherbox-monthly-operations-report-' + currentMonthlyReport.month + '.pdf');
       setReportStatus(
         getReportMonthLabel(currentMonthlyReport.month) + ' PDF exported.',
         false
@@ -454,14 +561,32 @@
   }
 
   let progressReportFiles = null;
+  let progressPdfJsPromise = null;
+  let progressPdfDocument = null;
+  let progressPdfLoadingTask = null;
+  let progressPdfLoadPromise = null;
+  let progressPdfRenderTask = null;
+  let progressPdfLoadVersion = 0;
+  let progressPdfRenderVersion = 0;
+  let progressPdfPageNumber = 1;
+  let progressPdfZoom = 1;
+  let progressPdfFitScale = 1;
 
-  function downloadBase64File(base64, filename, mimeType) {
+  function base64ToBytes(base64) {
     const binary = window.atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) {
       bytes[index] = binary.charCodeAt(index);
     }
-    const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+    return bytes;
+  }
+
+  function base64ToBlob(base64, mimeType) {
+    return new Blob([base64ToBytes(base64)], { type: mimeType });
+  }
+
+  function downloadBase64File(base64, filename, mimeType) {
+    const url = URL.createObjectURL(base64ToBlob(base64, mimeType));
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
@@ -469,6 +594,229 @@
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function loadProgressPdfLibrary() {
+    if (!progressPdfJsPromise) {
+      const libraryUrl = new URL('../js/pdfjs/pdf.min.mjs', document.baseURI).href;
+      const workerUrl = new URL('../js/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+      progressPdfJsPromise = import(libraryUrl).then(pdfjsLib => {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+        return pdfjsLib;
+      }).catch(error => {
+        progressPdfJsPromise = null;
+        throw error;
+      });
+    }
+    return progressPdfJsPromise;
+  }
+
+  function destroyProgressPdfLoadingTask(loadingTask) {
+    loadingTask.destroy().catch(error => {
+      console.error('Could not release the PDF preview worker.', error);
+    });
+  }
+
+  async function loadProgressPdfDocument(reportFiles) {
+    if (progressPdfDocument) return progressPdfDocument;
+    if (progressPdfLoadPromise) return progressPdfLoadPromise;
+    const loadVersion = progressPdfLoadVersion;
+    const loadPromise = (async () => {
+      const pdfjsLib = await loadProgressPdfLibrary();
+      const loadingTask = pdfjsLib.getDocument({
+        data: base64ToBytes(reportFiles.pdfBase64),
+      });
+      progressPdfLoadingTask = loadingTask;
+      let documentProxy;
+      try {
+        documentProxy = await loadingTask.promise;
+      } catch (error) {
+        if (loadVersion === progressPdfLoadVersion &&
+            progressPdfLoadingTask === loadingTask) {
+          progressPdfLoadingTask = null;
+          destroyProgressPdfLoadingTask(loadingTask);
+        }
+        throw error;
+      }
+      if (loadVersion !== progressPdfLoadVersion) {
+        if (progressPdfLoadingTask === loadingTask) {
+          progressPdfLoadingTask = null;
+          destroyProgressPdfLoadingTask(loadingTask);
+        }
+        return null;
+      }
+      progressPdfDocument = documentProxy;
+      return documentProxy;
+    })();
+    progressPdfLoadPromise = loadPromise;
+    try {
+      return await loadPromise;
+    } finally {
+      if (loadVersion === progressPdfLoadVersion && progressPdfLoadPromise === loadPromise) {
+        progressPdfLoadPromise = null;
+      }
+      if (loadVersion === progressPdfLoadVersion && !progressPdfDocument) {
+        progressPdfLoadingTask = null;
+      }
+    }
+  }
+
+  function stopProgressPdfRender() {
+    progressPdfRenderVersion += 1;
+    if (progressPdfRenderTask) {
+      progressPdfRenderTask.cancel();
+      progressPdfRenderTask = null;
+    }
+  }
+
+  function resetProgressPdfViewer() {
+    stopProgressPdfRender();
+    progressPdfLoadVersion += 1;
+    progressPdfLoadPromise = null;
+    progressPdfDocument = null;
+    if (progressPdfLoadingTask) {
+      const oldLoadingTask = progressPdfLoadingTask;
+      progressPdfLoadingTask = null;
+      destroyProgressPdfLoadingTask(oldLoadingTask);
+    }
+    progressPdfPageNumber = 1;
+    progressPdfZoom = 1;
+    progressPdfFitScale = 1;
+  }
+
+  function clearProgressReportPreview() {
+    const dialog = document.getElementById('progress-report-preview-dialog');
+    if (dialog && dialog.open) dialog.close();
+    resetProgressPdfViewer();
+  }
+
+  function updateProgressPdfControls() {
+    const pageInput = document.getElementById('progress-pdf-page-number');
+    const pageCount = document.getElementById('progress-pdf-page-count');
+    const zoomLabel = document.getElementById('progress-pdf-zoom-label');
+    const previousButton = document.getElementById('progress-pdf-previous');
+    const nextButton = document.getElementById('progress-pdf-next');
+    if (!progressPdfDocument) return;
+    pageInput.value = String(progressPdfPageNumber);
+    pageInput.max = String(progressPdfDocument.numPages);
+    pageCount.textContent = String(progressPdfDocument.numPages);
+    zoomLabel.textContent = progressPdfZoom === 1
+      ? 'FIT'
+      : Math.round(progressPdfZoom * 100) + '%';
+    previousButton.disabled = progressPdfPageNumber <= 1;
+    nextButton.disabled = progressPdfPageNumber >= progressPdfDocument.numPages;
+  }
+
+  async function renderProgressPdfPage() {
+    if (!progressPdfDocument) return;
+    const renderVersion = ++progressPdfRenderVersion;
+    if (progressPdfRenderTask) {
+      progressPdfRenderTask.cancel();
+      progressPdfRenderTask = null;
+    }
+    const documentProxy = progressPdfDocument;
+    const canvas = document.getElementById('progress-pdf-canvas');
+    const stage = document.getElementById('progress-pdf-stage');
+    const message = document.getElementById('progress-pdf-message');
+    const page = await documentProxy.getPage(progressPdfPageNumber);
+    if (renderVersion !== progressPdfRenderVersion) return;
+    const unscaledViewport = page.getViewport({ scale: 1 });
+    const availableWidth = Math.max(1, stage.clientWidth - 40);
+    const availableHeight = Math.max(1, stage.clientHeight - 40);
+    progressPdfFitScale = Math.min(
+      1,
+      availableWidth / unscaledViewport.width,
+      availableHeight / unscaledViewport.height
+    );
+    const viewport = page.getViewport({
+      scale: progressPdfFitScale * progressPdfZoom,
+    });
+    const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Your browser could not create the PDF preview canvas.');
+    canvas.width = Math.floor(viewport.width * outputScale);
+    canvas.height = Math.floor(viewport.height * outputScale);
+    canvas.style.width = viewport.width + 'px';
+    canvas.style.height = viewport.height + 'px';
+    context.setTransform(outputScale, 0, 0, outputScale, 0, 0);
+    canvas.hidden = false;
+    message.hidden = true;
+    updateProgressPdfControls();
+    const renderTask = page.render({ canvasContext: context, viewport: viewport });
+    progressPdfRenderTask = renderTask;
+    try {
+      await renderTask.promise;
+    } catch (error) {
+      if (error.name !== 'RenderingCancelledException') throw error;
+      return;
+    } finally {
+      if (progressPdfRenderTask === renderTask) progressPdfRenderTask = null;
+    }
+    if (renderVersion === progressPdfRenderVersion) {
+      document.getElementById('progress-pdf-current-page').textContent =
+        'Page ' + progressPdfPageNumber + ' of ' + progressPdfDocument.numPages;
+    }
+  }
+
+  function showProgressPdfError(error) {
+    const canvas = document.getElementById('progress-pdf-canvas');
+    const message = document.getElementById('progress-pdf-message');
+    canvas.hidden = true;
+    message.textContent = 'PDF PREVIEW FAILED / ' + error.message;
+    message.hidden = false;
+  }
+
+  function renderProgressPdfPageSafely() {
+    renderProgressPdfPage().catch(showProgressPdfError);
+  }
+
+  function setProgressPdfPage(pageNumber) {
+    if (!progressPdfDocument) return;
+    const pageInput = document.getElementById('progress-pdf-page-number');
+    const requestedPage = Number(pageNumber);
+    if (!Number.isInteger(requestedPage)) {
+      updateProgressPdfControls();
+      return;
+    }
+    progressPdfPageNumber = Math.max(
+      1,
+      Math.min(progressPdfDocument.numPages, requestedPage)
+    );
+    updateProgressPdfControls();
+    renderProgressPdfPageSafely();
+    pageInput.value = String(progressPdfPageNumber);
+  }
+
+  function setProgressPdfZoom(zoom) {
+    progressPdfZoom = Math.max(0.5, Math.min(2, zoom));
+    updateProgressPdfControls();
+    renderProgressPdfPageSafely();
+  }
+
+  async function openProgressReportPreview() {
+    if (!progressReportFiles) return;
+    const dialog = document.getElementById('progress-report-preview-dialog');
+    const canvas = document.getElementById('progress-pdf-canvas');
+    const message = document.getElementById('progress-pdf-message');
+    const currentReport = progressReportFiles;
+    canvas.hidden = true;
+    message.hidden = false;
+    message.textContent = 'Preparing your PDF preview…';
+    if (!dialog.open) dialog.showModal();
+    try {
+      const documentProxy = await loadProgressPdfDocument(currentReport);
+      if (!dialog.open || !documentProxy || currentReport !== progressReportFiles) return;
+      updateProgressPdfControls();
+      await renderProgressPdfPage();
+    } catch (error) {
+      if (currentReport !== progressReportFiles) return;
+      releaseProgressReportPreview();
+      showProgressPdfError(error);
+    }
+  }
+
+  function releaseProgressReportPreview() {
+    stopProgressPdfRender();
   }
 
   async function generateProgressReport() {
@@ -483,14 +831,18 @@
     }
     button.disabled = true;
     progressReportFiles = null;
+    clearProgressReportPreview();
     status.classList.remove('is-error');
     status.textContent = 'Generating PDF and DOCX files…';
     actions.hidden = true;
     try {
-      progressReportFiles = await callBackend('progressReport', {
+      const reportFiles = await callBackend('progressReport', {
         token,
         month: monthInput.value,
       });
+      progressReportFiles = reportFiles;
+      document.getElementById('progress-report-preview-title').textContent =
+        progressReportFiles.monthLabel + ' progress report.';
       status.textContent =
         progressReportFiles.monthLabel + ' progress report is ready for ' +
         progressReportFiles.totalUnits + ' unit(s).';
@@ -540,6 +892,41 @@
         progressReportFiles.docxBase64,
         progressReportFiles.docxName,
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+    });
+    document.getElementById('preview-progress-pdf').addEventListener('click', openProgressReportPreview);
+    document.getElementById('close-progress-pdf-preview').addEventListener('click', () => {
+      document.getElementById('progress-report-preview-dialog').close();
+    });
+    const progressReportPreviewDialog = document.getElementById('progress-report-preview-dialog');
+    progressReportPreviewDialog.addEventListener('click', event => {
+      if (event.target === progressReportPreviewDialog) progressReportPreviewDialog.close();
+    });
+    progressReportPreviewDialog.addEventListener('close', releaseProgressReportPreview);
+    document.getElementById('progress-pdf-previous').addEventListener('click', () => {
+      setProgressPdfPage(progressPdfPageNumber - 1);
+    });
+    document.getElementById('progress-pdf-next').addEventListener('click', () => {
+      setProgressPdfPage(progressPdfPageNumber + 1);
+    });
+    document.getElementById('progress-pdf-page-number').addEventListener('change', event => {
+      setProgressPdfPage(event.currentTarget.value);
+    });
+    document.getElementById('progress-pdf-zoom-out').addEventListener('click', () => {
+      setProgressPdfZoom(progressPdfZoom - 0.1);
+    });
+    document.getElementById('progress-pdf-zoom-in').addEventListener('click', () => {
+      setProgressPdfZoom(progressPdfZoom + 0.1);
+    });
+    document.getElementById('progress-pdf-fit-page').addEventListener('click', () => {
+      setProgressPdfZoom(1);
+    });
+    document.getElementById('download-progress-preview-pdf').addEventListener('click', () => {
+      if (!progressReportFiles) return;
+      downloadBase64File(
+        progressReportFiles.pdfBase64,
+        progressReportFiles.pdfName,
+        'application/pdf'
       );
     });
   }
@@ -2172,7 +2559,7 @@
           'Commission earned', 'Pending estimate',
         ]],
         body: technicianRows,
-        margin: { left: margin, right: margin, bottom: 15 },
+        margin: { left: margin, right: margin, top: 25, bottom: 15 },
         theme: 'grid',
         styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.5, textColor: [35, 49, 61] },
         headStyles: { fillColor: [28, 120, 128], textColor: 255, fontStyle: 'bold' },
@@ -2186,7 +2573,11 @@
         },
       });
 
-      const detailStartY = pdf.lastAutoTable.finalY + 7;
+      let detailStartY = pdf.lastAutoTable.finalY + 7;
+      if (detailStartY + 25 > pageHeight - 15) {
+        pdf.addPage();
+        detailStartY = 28;
+      }
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(8);
       pdf.setTextColor(20, 37, 54);
@@ -2210,7 +2601,7 @@
           'Issue', 'Service done', 'Value (PHP)', 'Earned (PHP)', 'Pending (PHP)',
         ]],
         body: detailRows,
-        margin: { left: margin, right: margin, top: 12, bottom: 15 },
+        margin: { left: margin, right: margin, top: 25, bottom: 15 },
         theme: 'grid',
         styles: {
           font: 'helvetica',
@@ -2228,15 +2619,14 @@
           11: { halign: 'right' },
         },
       });
-      const pageCount = pdf.getNumberOfPages();
-      for (let page = 1; page <= pageCount; page += 1) {
-        pdf.setPage(page);
-        pdf.setFont('helvetica', 'normal');
-        pdf.setFontSize(6.5);
-        pdf.setTextColor(105, 117, 128);
-        pdf.text('MotherBox  |  Service & Commission Report', margin, pageHeight - 4);
-        pdf.text('Page ' + page + ' of ' + pageCount, pageWidth - margin, pageHeight - 4, { align: 'right' });
-      }
+      addReportPageFurniture(
+        pdf,
+        'Service & Commission Report',
+        motherBoxLogo,
+        margin,
+        pageWidth,
+        pageHeight
+      );
       return pdf;
     }
 
@@ -2296,10 +2686,18 @@
       pdf.setTextColor(20, 37, 54);
       pdf.text('PAYOUT BY TECHNICIAN', margin, 67);
       let cursorY = 70;
+      let lastContentY = cursorY;
+      if (!technicianGroups.length) {
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8);
+        pdf.setTextColor(45, 59, 71);
+        pdf.text('No commissions are included in this payout request.', margin, cursorY + 5);
+        lastContentY = cursorY + 8;
+      }
       technicianGroups.forEach((group, groupIndex) => {
-        if (cursorY + 17 > pageHeight - 15) {
+        if (cursorY + 30 > pageHeight - 15) {
           pdf.addPage();
-          cursorY = 20;
+          cursorY = 28;
         }
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(7);
@@ -2331,7 +2729,7 @@
           margin: {
             left: margin,
             right: margin,
-            top: 12,
+            top: 25,
             bottom: groupIndex === technicianGroups.length - 1 ? 27 : 15,
           },
           theme: 'grid',
@@ -2356,13 +2754,17 @@
             7: { halign: 'right', cellWidth: 29 },
           },
         });
-        cursorY = pdf.lastAutoTable.finalY + 8;
+        lastContentY = pdf.lastAutoTable.finalY;
+        cursorY = lastContentY + 8;
       });
 
-      const signatureY = Math.max(
-        pdf.lastAutoTable.finalY + 4,
-        pageHeight - 16
-      );
+      let signatureY;
+      if (lastContentY + 12 > pageHeight - 13) {
+        pdf.addPage();
+        signatureY = 30;
+      } else {
+        signatureY = Math.max(lastContentY + 8, pageHeight - 23);
+      }
       const signatureGap = 12;
       const signatureWidth = (pageWidth - margin * 2 - signatureGap) / 2;
       [
@@ -2378,15 +2780,14 @@
         pdf.text(signature[0], x, signatureY + 4);
       });
 
-      const pageCount = pdf.getNumberOfPages();
-      for (let page = 1; page <= pageCount; page += 1) {
-        pdf.setPage(page);
-        pdf.setFont('helvetica', 'normal');
-        pdf.setFontSize(6.5);
-        pdf.setTextColor(105, 117, 128);
-        pdf.text('MotherBox  |  Commission Payout Request  |  ' + request.requestId, margin, pageHeight - 4);
-        pdf.text('Page ' + page + ' of ' + pageCount, pageWidth - margin, pageHeight - 4, { align: 'right' });
-      }
+      addReportPageFurniture(
+        pdf,
+        'Commission Payout Request  |  ' + request.requestId,
+        motherBoxLogo,
+        margin,
+        pageWidth,
+        pageHeight
+      );
       return pdf;
     }
 
@@ -3261,6 +3662,12 @@
         !followUp.completedAt);
     }
 
+    function canEditUnitFollowUp(unit) {
+      if (unitFollowUpIsClosed(unit)) return false;
+      if (unitAccountRole === 'admin' || !unitHasOpenFollowUp(unit)) return true;
+      return unit.followUp.ownerUsername === unitAccountUsername;
+    }
+
     function unitFollowUpIsOverdue(unit) {
       if (!unitHasOpenFollowUp(unit)) return false;
       const today = new Date();
@@ -3276,6 +3683,7 @@
       const followUp = unit.followUp || {};
       const open = unitHasOpenFollowUp(unit);
       const followUpClosed = unitFollowUpIsClosed(unit);
+      const canEdit = canEditUnitFollowUp(unit);
       const overdue = unitFollowUpIsOverdue(unit);
       const lastCompletedAt = followUp.lastCompletedAt || followUp.completedAt;
       const lastCompletedBy = followUp.lastCompletedByName ||
@@ -3303,19 +3711,23 @@
             'LAST FOLLOW-UP COMPLETED ' + lastCompletedAt + ' / BY ' + lastCompletedBy
           );
         }
+        if (!followUpClosed && unitAccountRole !== 'admin' &&
+            followUp.ownerUsername !== unitAccountUsername) {
+          followUpState.push('ASK AN ADMIN TO UPDATE THIS FOLLOW-UP');
+        }
         unitFollowUpState.textContent = followUpState.join(' / ');
       } else {
         unitFollowUpNote.value = '';
-        unitFollowUpOwner.value = '';
+        unitFollowUpOwner.value = unitAccountRole === 'admin' ? '' : unitAccountUsername;
         unitFollowUpDueDate.value = '';
         unitFollowUpState.textContent = lastCompletedAt
           ? 'LAST FOLLOW-UP COMPLETED / ' + lastCompletedAt + ' / BY ' + lastCompletedBy
           : followUpClosed ? 'CLOSED UNIT / NO OPEN FOLLOW-UP' : 'NO OPEN FOLLOW-UP';
       }
-      unitFollowUpNote.disabled = followUpClosed;
-      unitFollowUpOwner.disabled = followUpClosed;
-      unitFollowUpDueDate.disabled = followUpClosed;
-      saveUnitFollowUpButton.disabled = followUpClosed;
+      unitFollowUpNote.disabled = !canEdit;
+      unitFollowUpOwner.disabled = !canEdit || unitAccountRole !== 'admin';
+      unitFollowUpDueDate.disabled = !canEdit;
+      saveUnitFollowUpButton.disabled = !canEdit;
       saveUnitFollowUpButton.textContent = open ? 'UPDATE FOLLOW-UP' : 'SCHEDULE FOLLOW-UP';
       completeUnitFollowUpButton.hidden = !open;
       unitFollowUpFormDirty = false;
@@ -3434,7 +3846,12 @@
 
     async function saveUnitFollowUp(event) {
       event.preventDefault();
-      if (!selectedUnit || !unitFollowUpForm.reportValidity()) return;
+      if (!selectedUnit || !canEditUnitFollowUp(selectedUnit) ||
+          !unitFollowUpForm.reportValidity()) return;
+      if (unitAccountRole !== 'admin' && unitFollowUpOwner.value !== unitAccountUsername) {
+        unitFollowUpState.textContent = 'ONLY ADMINISTRATORS CAN ASSIGN FOLLOW-UPS TO OTHERS';
+        return;
+      }
       const code = selectedUnit.code;
       const fields = [unitFollowUpNote, unitFollowUpOwner, unitFollowUpDueDate];
       fields.forEach(field => { field.disabled = true; });
@@ -3461,9 +3878,11 @@
         }
         unitFollowUpState.textContent = 'SAVE FAILED / ' + error.message;
       } finally {
-        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit));
-        fields.forEach(field => { field.disabled = followUpClosed; });
-        saveUnitFollowUpButton.disabled = followUpClosed;
+        const canEdit = Boolean(selectedUnit && canEditUnitFollowUp(selectedUnit));
+        fields.forEach((field, index) => {
+          field.disabled = !canEdit || (index === 1 && unitAccountRole !== 'admin');
+        });
+        saveUnitFollowUpButton.disabled = !canEdit;
         completeUnitFollowUpButton.disabled = false;
       }
     }
@@ -3490,9 +3909,11 @@
         }
         unitFollowUpState.textContent = 'COMPLETION FAILED / ' + error.message;
       } finally {
-        const followUpClosed = Boolean(selectedUnit && unitFollowUpIsClosed(selectedUnit));
-        fields.forEach(field => { field.disabled = followUpClosed; });
-        saveUnitFollowUpButton.disabled = followUpClosed;
+        const canEdit = Boolean(selectedUnit && canEditUnitFollowUp(selectedUnit));
+        fields.forEach((field, index) => {
+          field.disabled = !canEdit || (index === 1 && unitAccountRole !== 'admin');
+        });
+        saveUnitFollowUpButton.disabled = !canEdit;
         completeUnitFollowUpButton.disabled = false;
       }
     }
@@ -4036,9 +4457,14 @@
           assignmentSelect.replaceChildren(...options);
           technicianSelect.value = selectedUsername;
           assignmentSelect.value = selectedAssignee;
-          const followUpOwnerOptions = [new Option('Select an owner', '')];
+          const canAssignFollowUps = unitAccountRole === 'admin';
+          const followUpOwnerOptions = [new Option(
+            canAssignFollowUps ? 'Select an owner' : 'Assigned to me',
+            canAssignFollowUps ? '' : unitAccountUsername
+          )];
           result.technicians
-            .filter(technician => technician.username !== 'warehouse')
+            .filter(technician => technician.username !== 'warehouse' &&
+              (canAssignFollowUps || technician.username !== unitAccountUsername))
             .forEach(technician => {
               followUpOwnerOptions.push(new Option(
                 technician.name || technician.username,
@@ -4050,7 +4476,8 @@
             followUpOwnerOptions.push(new Option(selectedFollowUpOwner, selectedFollowUpOwner));
           }
           unitFollowUpOwner.replaceChildren(...followUpOwnerOptions);
-          unitFollowUpOwner.value = selectedFollowUpOwner;
+          unitFollowUpOwner.value = selectedFollowUpOwner ||
+            (canAssignFollowUps ? '' : unitAccountUsername);
           lastTechnicianSnapshot = technicianSnapshot;
         }
         unitsStatus.textContent = 'CONNECTED / ' + result.username + ' / SYNCED ' +

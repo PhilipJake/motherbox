@@ -33,6 +33,7 @@ The browser communicates with the Apps Script backend through the iframe bridge 
 | `js/config.js` | Apps Script web app URL used by the frontend |
 | `js/jspdf.umd.min.js` | Locally bundled PDF library |
 | `js/jspdf.plugin.autotable.min.js` | Locally bundled PDF table plugin |
+| `js/pdfjs/` | Locally bundled PDF.js renderer, worker, and license for the report preview |
 | `gs/Code.gs` | Apps Script API and business logic |
 | `gs/setup.gs` | Spreadsheet setup, migrations, validation, and triggers |
 | `gs/Bridge.html` | Frontend-to-backend iframe bridge |
@@ -115,8 +116,8 @@ The built-in `warehouse` account is excluded from technician commission totals. 
 
 ### Reports
 
-- **Monthly unit report:** A branded PDF with unit details, status and technician summaries, and each unit’s reported concern. A CSV export is not provided.
-- **Technical progress report:** A branded PDF and DOCX with reporting-period summaries, unit details, and repair findings.
+- **Monthly operations report:** A branded PDF with monthly registrations, technical completions, branch handoffs, customer releases, replacements, repair updates, and follow-ups, plus a current backlog and overdue-follow-up snapshot. It includes a timeline for any current unit with recorded activity during the selected month, including units registered earlier; the intake list separately shows transfers to technical during that month. Activity counts rely on logged events, so legacy actions absent from the Activity Log are not included. A CSV export is not provided.
+- **Technical progress report:** A branded PDF and DOCX with an in-dashboard MotherBox PDF viewer, page navigation, and zoom controls, plus monthly operating activity, repair updates submitted during the period, a current workload snapshot, a unit activity timeline for existing units touched during the month, and details for units transferred to technical during the month. Workload is measured when the report is generated; targets and financial totals are omitted because MotherBox does not store the required dated target/payment data.
 - **Services report:** A paginated PDF with filters, technician commission totals, and service details.
 - **Payout request PDF:** A management-ready preview grouped by technician, with Payment/Labor, Service Done, commission, and sign-off fields.
 

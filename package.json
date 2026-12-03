@@ -3,6 +3,7 @@
   "description": "MotherBox browser-based PDF report exports",
   "dependencies": {
     "jspdf": "4.2.1",
-    "jspdf-autotable": "5.0.9"
+    "jspdf-autotable": "5.0.9",
+    "pdfjs-dist": "6.5.438"
   }
 }
