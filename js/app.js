@@ -561,6 +561,7 @@
   }
 
   let progressReportFiles = null;
+  let accomplishmentReportFile = null;
   let progressPdfJsPromise = null;
   let progressPdfDocument = null;
   let progressPdfLoadingTask = null;
@@ -864,6 +865,39 @@
     }
   }
 
+  async function generateAccomplishmentReport() {
+    const monthInput = document.getElementById('accomplishment-report-month');
+    const status = document.getElementById('accomplishment-report-status');
+    const actions = document.getElementById('accomplishment-report-actions');
+    const button = document.getElementById('generate-accomplishment-report');
+    if (!monthInput || !monthInput.value) {
+      status.textContent = 'Choose a report month first.';
+      status.classList.add('is-error');
+      return;
+    }
+    button.disabled = true;
+    accomplishmentReportFile = null;
+    status.classList.remove('is-error');
+    status.textContent = 'Generating accomplishment PDF…';
+    actions.hidden = true;
+    try {
+      const reportFile = await callBackend('accomplishmentReport', {
+        token,
+        month: monthInput.value,
+      });
+      accomplishmentReportFile = reportFile;
+      status.textContent =
+        reportFile.monthLabel + ' accomplishment report is ready for ' +
+        reportFile.accomplishmentCount + ' achievement(s).';
+      actions.hidden = false;
+    } catch (error) {
+      status.textContent = error.message || 'The accomplishment report could not be generated.';
+      status.classList.add('is-error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function initializeMonthlyReport() {
     const monthInput = document.getElementById('report-month');
     if (!monthInput) return;
@@ -877,6 +911,17 @@
 
     const progressMonthInput = document.getElementById('progress-report-month');
     if (progressMonthInput) progressMonthInput.value = monthInput.value;
+    const accomplishmentMonthInput = document.getElementById('accomplishment-report-month');
+    if (accomplishmentMonthInput) accomplishmentMonthInput.value = monthInput.value;
+    document.getElementById('generate-accomplishment-report').addEventListener('click', generateAccomplishmentReport);
+    document.getElementById('download-accomplishment-pdf').addEventListener('click', () => {
+      if (!accomplishmentReportFile) return;
+      downloadBase64File(
+        accomplishmentReportFile.pdfBase64,
+        accomplishmentReportFile.pdfName,
+        'application/pdf'
+      );
+    });
     document.getElementById('generate-progress-report').addEventListener('click', generateProgressReport);
     document.getElementById('download-progress-pdf').addEventListener('click', () => {
       if (!progressReportFiles) return;
@@ -4274,9 +4319,23 @@
         const rightDate = right.receivedDate || '';
         if (!leftDate && rightDate) return 1;
         if (leftDate && !rightDate) return -1;
+        if (leftDate !== rightDate) {
+          return sortBy === 'oldest'
+            ? leftDate.localeCompare(rightDate)
+            : rightDate.localeCompare(leftDate);
+        }
+        const leftStatusTime = left.statusUpdatedAt || '';
+        const rightStatusTime = right.statusUpdatedAt || '';
+        if (leftStatusTime !== rightStatusTime) {
+          return sortBy === 'oldest'
+            ? leftStatusTime.localeCompare(rightStatusTime)
+            : rightStatusTime.localeCompare(leftStatusTime);
+        }
+        const leftRow = Number(left.rowNumber) || 0;
+        const rightRow = Number(right.rowNumber) || 0;
         return sortBy === 'oldest'
-          ? leftDate.localeCompare(rightDate)
-          : rightDate.localeCompare(leftDate);
+          ? leftRow - rightRow
+          : rightRow - leftRow;
       });
       renderUnits(filteredUnits, currentUnits.length);
       const followUpCount = currentUnits.filter(unitNeedsFollowUp).length;

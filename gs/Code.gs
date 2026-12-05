@@ -158,6 +158,7 @@ function apiDispatch(action, payload) {
   if (action === 'dashboard') return getDashboard_(payload);
   if (action === 'monthlyReport') return getMonthlyReport_(payload);
   if (action === 'progressReport') return getProgressReport_(payload);
+  if (action === 'accomplishmentReport') return getAccomplishmentReport_(payload);
   if (action === 'units') return getUnits_(payload);
   if (action === 'saveUnitFollowUp') return saveUnitFollowUp_(payload);
   if (action === 'completeUnitFollowUp') return completeUnitFollowUp_(payload);
@@ -1068,6 +1069,485 @@ function reportDateValue_(value) {
 function reportDayNumber_(date, timezone) {
   const parts = Utilities.formatDate(date, timezone, 'yyyy-MM-dd').split('-').map(Number);
   return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+}
+
+function getAccomplishmentReport_(payload) {
+  const report = getMonthlyReport_(payload);
+  const monthLabel = Utilities.formatDate(
+    new Date(Number(report.month.split('-')[0]), Number(report.month.split('-')[1]) - 1, 1),
+    Session.getScriptTimeZone(),
+    'MMMM yyyy'
+  );
+  const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const accountNames = getAccountNameMap_(spreadsheet);
+
+  const repairSheet = spreadsheet.getSheetByName(REPAIR_RECORDS_SHEET);
+  const repairHeaders = repairSheet
+    ? repairSheet.getRange(1, 1, 1, Math.max(repairSheet.getLastColumn(), REPAIR_RECORD_HEADERS.length))
+      .getDisplayValues()[0].map(value => String(value).trim())
+    : [];
+  const repairColumn = header => repairHeaders.indexOf(header);
+  const repairValues = repairSheet && repairHeaders.length
+    ? repairSheet.getDataRange().getValues().slice(1)
+    : [];
+  const submittedAtColumn = repairColumn('Submitted At');
+  const repairUpdateByCode = new Map();
+  repairValues.filter(row => {
+    const submittedAt = reportDateValue_(row[submittedAtColumn]);
+    return submittedAt &&
+      Utilities.formatDate(submittedAt, Session.getScriptTimeZone(), 'yyyy-MM') === report.month &&
+      String(row[repairColumn('Code')] || '').trim();
+  }).map(row => {
+    const submittedAt = reportDateValue_(row[submittedAtColumn]);
+    const technicianUsername = String(row[repairColumn('Technician')] || '').trim();
+    return {
+      code: String(row[repairColumn('Code')] || '').trim(),
+      clientName: String(row[repairColumn('Client Name')] || '').trim(),
+      unit: String(row[repairColumn('Unit')] || '').trim(),
+      technician: accountDisplayName_(accountNames, technicianUsername) || technicianUsername || 'Unassigned',
+      submittedBy: accountDisplayName_(accountNames, row[repairColumn('Submitted By')]) ||
+        String(row[repairColumn('Submitted By')] || '').trim(),
+      submittedAt: Utilities.formatDate(submittedAt, Session.getScriptTimeZone(), 'MMM d, yyyy h:mm a'),
+      findings: String(row[repairColumn('Technician Findings')] || '').trim(),
+      videoStatus: String(row[repairColumn('Video Status')] || '').trim(),
+      videoUrl: String(row[repairColumn('Youtube URL')] || '').trim(),
+      submittedTimestamp: submittedAt.getTime(),
+    };
+  }).sort((first, second) => first.submittedTimestamp - second.submittedTimestamp)
+    .forEach(update => {
+      repairUpdateByCode.set(String(update.code).toLowerCase(), update);
+    });
+  const repairUpdates = Array.from(repairUpdateByCode.values())
+    .sort((first, second) => String(first.code).localeCompare(String(second.code)))
+    .map(update => {
+      delete update.submittedTimestamp;
+      return update;
+    });
+
+  const movementActivityByCode = new Map();
+  (report.unitActivities || []).filter(activity => {
+    const text = (activity.action + ' ' + activity.details).toLowerCase();
+    return /branch|warehouse|pull.?out|released|release|replac|ready for release|at branch|in repair|for technical/.test(text);
+  }).sort((first, second) => (first.timestampValue || 0) - (second.timestampValue || 0))
+    .forEach(activity => {
+      movementActivityByCode.set(String(activity.code || '').toLowerCase(), activity);
+    });
+  const movementActivities = Array.from(movementActivityByCode.values())
+    .sort((first, second) => (first.timestampValue || 0) - (second.timestampValue || 0));
+
+  const completedThisMonthCodes = new Set();
+  (report.unitActivities || []).forEach(activity => {
+    if ((activity.action + ' ' + activity.details).toLowerCase().includes('ready for release')) {
+      completedThisMonthCodes.add(String(activity.code || '').toLowerCase());
+    }
+  });
+  const databaseSheet = spreadsheet.getSheetByName(DATABASE_SHEET);
+  const databaseValues = databaseSheet ? databaseSheet.getDataRange().getValues() : [];
+  const databaseHeaders = databaseValues.length
+    ? databaseValues[0].map(value => String(value).trim())
+    : [];
+  const databaseColumn = header => databaseHeaders.indexOf(header);
+  const technicianDatabaseColumn = databaseColumn('Technician');
+  const statusDatabaseColumn = databaseColumn('Status');
+  const databaseUnits = databaseValues.slice(1).filter(row => row.some(value => value !== '')).map(row => {
+    const code = String(row[databaseColumn('Code')] || '').trim();
+    const status = String(row[statusDatabaseColumn] || '').trim();
+    return {
+      code: code,
+      clientName: String(row[databaseColumn('Client Name')] || '').trim(),
+      unit: String(row[databaseColumn('Unit')] || '').trim(),
+      branch: String(row[databaseColumn('Branch')] || '').trim(),
+      technician: accountDisplayName_(accountNames, row[technicianDatabaseColumn]) ||
+        String(row[technicianDatabaseColumn] || '').trim() || 'Unassigned',
+      status: status,
+    };
+  });
+  const completedThisMonthUnits = databaseUnits
+    .filter(record => completedThisMonthCodes.has(String(record.code || '').toLowerCase()))
+    .filter(record => record.status !== 'In Repair');
+  const currentlyReadyUnits = databaseUnits
+    .filter(record => record.status === 'Ready for Release');
+  const completedUnits = completedThisMonthUnits;
+
+  const technicianCounts = {};
+  const technicianCompletedCounts = {};
+  const technicianRepairUpdateCounts = {};
+  repairUpdates.forEach(update => {
+    technicianCounts[update.technician] = (technicianCounts[update.technician] || 0) + 1;
+    technicianRepairUpdateCounts[update.technician] =
+      (technicianRepairUpdateCounts[update.technician] || 0) + 1;
+  });
+  completedUnits.forEach(record => {
+    const technician = record.technician || 'Unassigned';
+    technicianCounts[technician] = (technicianCounts[technician] || 0) + 1;
+    technicianCompletedCounts[technician] =
+      (technicianCompletedCounts[technician] || 0) + 1;
+  });
+
+  const document = DocumentApp.create('MotherBox Accomplishment Report - ' + monthLabel);
+  const tempFile = DriveApp.getFileById(document.getId());
+  const body = document.getBody();
+  try {
+    body.setMarginTop(48).setMarginBottom(36).setMarginLeft(48).setMarginRight(48);
+
+    const header = document.addHeader();
+    const runningHeader = header.appendParagraph(
+      'MOTHERBOX  /  MONTHLY ACCOMPLISHMENT REPORT  /  ' + monthLabel
+    );
+    runningHeader.setAlignment(DocumentApp.HorizontalAlignment.RIGHT);
+    styleProgressReportText_(runningHeader, 7, '#71808C', true);
+    runningHeader.setSpacingBefore(0);
+    runningHeader.setSpacingAfter(0);
+
+    const footer = document.addFooter();
+    const footerLine = footer.appendParagraph('INTERNAL ACCOMPLISHMENT REPORT  |  ' + monthLabel);
+    footerLine.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    styleProgressReportText_(footerLine, 8, '#71808C', false);
+
+    appendProgressReportBrand_(body);
+
+    const title = body.appendParagraph('MONTHLY ACCOMPLISHMENT REPORT');
+    title.setHeading(DocumentApp.ParagraphHeading.TITLE);
+    styleProgressReportText_(title, 25, '#152A3A', true);
+    title.setSpacingBefore(0);
+    title.setSpacingAfter(2);
+
+    const subtitle = body.appendParagraph(
+      'Completed work, technician assignments, movements, releases, and repair findings  /  ' +
+      monthLabel
+    );
+    styleProgressReportText_(subtitle, 11, '#526573', false);
+    subtitle.setSpacingAfter(8);
+
+    const metadata = body.appendTable([
+      ['REPORTING PERIOD', monthLabel, 'PREPARED BY', report.generatedBy || 'MotherBox Administrator'],
+      ['GENERATED', Utilities.formatDate(
+        new Date(report.generatedAt),
+        Session.getScriptTimeZone(),
+        'MMMM d, yyyy  |  h:mm a'
+      ), 'DATA BASIS', 'Activity Log and repair records'],
+    ]);
+    styleProgressReportTable_(metadata, {
+      labelColumns: [0, 2],
+      columnWidths: [78, 150, 78, 154],
+      fontSize: 7.5,
+    });
+
+    const monthlyActivity = report.monthlyActivity || {};
+    const unitsCompleted = completedThisMonthUnits.length ||
+      Number(monthlyActivity.technicalCompletions || 0);
+    const branchTransfers = Number(monthlyActivity.branchTransfers || 0);
+    const customerReleases = Number(monthlyActivity.customerReleases || 0);
+    const replacements = Number(monthlyActivity.replacements || 0);
+
+    const executiveHeading = body.appendParagraph('Executive Summary');
+    executiveHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(executiveHeading, 15, '#152A3A', true);
+    executiveHeading.setSpacingBefore(10);
+    executiveHeading.setSpacingAfter(5);
+
+    const executiveParagraph = body.appendParagraph(
+      'During ' + monthLabel + ', MotherBox recorded ' + unitsCompleted +
+      ' technical completion(s), ' + branchTransfers + ' branch transfer(s), ' +
+      customerReleases + ' customer release(s), ' + replacements +
+      ' replacement(s), and ' + repairUpdates.length +
+      ' submitted repair update(s). These results represent the operational work captured through ' +
+      'unit status changes, movement records, and the repair archive for the reporting period. ' +
+      'Completed this month means that a Ready for Release status change was recorded during ' + monthLabel +
+      '. Currently ready means that the unit remains Ready for Release at report generation. ' +
+      'Repair updates alone are reported as technician work, not as completed units.'
+    );
+    styleProgressReportText_(executiveParagraph, 9.5, '#294554', false);
+    executiveParagraph.setSpacingAfter(8);
+
+    const highlightsHeading = body.appendParagraph('Key Highlights');
+    highlightsHeading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    styleProgressReportText_(highlightsHeading, 12, '#087E8B', true);
+    highlightsHeading.setSpacingBefore(8);
+    highlightsHeading.setSpacingAfter(4);
+
+    const highlightParagraph = body.appendParagraph(
+      (unitsCompleted > 0
+        ? 'Technical completion activity resulted in ' + unitsCompleted +
+          ' unit(s) progressing toward release or further disposition.'
+        : 'No technical completions were recorded for the reporting period.') +
+      ' ' +
+      (customerReleases > 0
+        ? customerReleases + ' customer release(s) were documented.'
+        : 'No customer releases were documented.') +
+      ' ' +
+      (repairUpdates.length > 0
+        ? repairUpdates.length + ' repair update(s) provide technical documentation of work completed, findings, and supporting material.'
+        : 'No repair updates were added to the repair archive.')
+    );
+    styleProgressReportText_(highlightParagraph, 9.5, '#294554', false);
+    highlightParagraph.setSpacingAfter(8);
+
+    const summary = body.appendTable([
+      ['COMPLETED THIS MONTH', String(unitsCompleted)],
+      ['CURRENTLY READY FOR RELEASE', String(currentlyReadyUnits.length)],
+      ['BRANCH TRANSFERS', String(branchTransfers)],
+      ['CUSTOMER RELEASES', String(customerReleases)],
+      ['REPAIR UPDATES', String(repairUpdates.length)],
+      ['REPLACEMENTS', String(replacements)],
+    ]);
+    styleProgressReportTable_(summary, {
+      labelColumns: [0],
+      columnWidths: [170, 290],
+      fontSize: 8,
+    });
+
+    const completedHeading = body.appendParagraph(
+      'Completed This Month  /  ' + completedUnits.length
+    );
+    completedHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(completedHeading, 15, '#152A3A', true);
+    completedHeading.setSpacingBefore(12);
+    completedHeading.setSpacingAfter(5);
+    if (!completedUnits.length) {
+      body.appendParagraph('No completed unit accomplishments were recorded during this period.');
+    } else {
+      const completedRows = [['Code', 'Client', 'Unit', 'Branch', 'Technician', 'Status']];
+      completedUnits.forEach(unit => completedRows.push([
+        unit.code || '—',
+        unit.clientName || '—',
+        unit.unit || '—',
+        unit.branch || '—',
+        unit.technician || 'Unassigned',
+        unit.status || '—',
+      ]));
+      const completedTable = body.appendTable(completedRows);
+      styleProgressReportTable_(completedTable, {
+        header: true,
+        headerColor: '#1C7880',
+        columnWidths: [58, 92, 92, 70, 82, 66],
+        fontSize: 7,
+      });
+    }
+
+      const completedAnalysisHeading = body.appendParagraph('Workload Interpretation');
+      completedAnalysisHeading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+      styleProgressReportText_(completedAnalysisHeading, 12, '#087E8B', true);
+      completedAnalysisHeading.setSpacingBefore(8);
+      completedAnalysisHeading.setSpacingAfter(4);
+      const completedAnalysis = body.appendParagraph(
+        completedUnits.length > 0
+          ? 'The completed-unit record demonstrates technical progress across ' +
+            completedUnits.length + ' unit(s). Management may use the table above to verify ' +
+            'assignment ownership, branch destination, and final disposition for each item.'
+          : 'There was no sufficient completed-unit evidence in the selected month. ' +
+            'This should be interpreted as a reporting or data-entry condition until cross-checked with the Activity Log.'
+      );
+      styleProgressReportText_(completedAnalysis, 9.5, '#294554', false);
+      completedAnalysis.setSpacingAfter(8);
+
+    const currentlyReadyHeading = body.appendParagraph(
+      'Currently Ready for Release  /  ' + currentlyReadyUnits.length
+    );
+    currentlyReadyHeading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    styleProgressReportText_(currentlyReadyHeading, 12, '#087E8B', true);
+    currentlyReadyHeading.setSpacingBefore(8);
+    currentlyReadyHeading.setSpacingAfter(4);
+    const currentlyReadyParagraph = body.appendParagraph(
+      'This is a current-snapshot section, separate from monthly completions. ' +
+      'A unit may appear here even if it was completed in an earlier month.'
+    );
+    styleProgressReportText_(currentlyReadyParagraph, 9.5, '#294554', false);
+    currentlyReadyParagraph.setSpacingAfter(4);
+    if (!currentlyReadyUnits.length) {
+      body.appendParagraph('No units are currently recorded as Ready for Release.');
+    } else {
+      const currentlyReadyRows = [['Code', 'Client', 'Unit', 'Branch', 'Technician']];
+      currentlyReadyUnits.forEach(unit => currentlyReadyRows.push([
+        unit.code || '—',
+        unit.clientName || '—',
+        unit.unit || '—',
+        unit.branch || '—',
+        unit.technician || 'Unassigned',
+      ]));
+      const currentlyReadyTable = body.appendTable(currentlyReadyRows);
+      styleProgressReportTable_(currentlyReadyTable, {
+        header: true,
+        headerColor: '#1C7880',
+        columnWidths: [70, 120, 120, 80, 70],
+        fontSize: 7,
+      });
+    }
+
+    const movementHeading = body.appendParagraph(
+      'Branch, Warehouse, Pull-out, and Release Movements  /  ' + movementActivities.length
+    );
+    movementHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(movementHeading, 15, '#152A3A', true);
+    movementHeading.setSpacingBefore(12);
+    movementHeading.setSpacingAfter(5);
+    if (!movementActivities.length) {
+      body.appendParagraph('No matching unit movements or releases were recorded during this period.');
+    } else {
+      const movementRows = [['Date', 'Code', 'Unit', 'Client', 'Activity', 'User', 'Details']];
+      movementActivities.forEach(activity => movementRows.push([
+        activity.timestamp || '—',
+        activity.code || '—',
+        activity.unit || '—',
+        activity.clientName || '—',
+        activity.action || '—',
+        activity.user || '—',
+        activity.details || '—',
+      ]));
+      const movementTable = body.appendTable(movementRows);
+      styleProgressReportTable_(movementTable, {
+        header: true,
+        headerColor: '#1C7880',
+        columnWidths: [68, 52, 80, 75, 72, 65, 148],
+        fontSize: 6.5,
+      });
+    }
+
+    const movementParagraph = body.appendParagraph(
+      movementActivities.length > 0
+        ? 'A total of ' + movementActivities.length +
+          ' relevant movement or disposition event(s) were recorded. ' +
+          'This table shows only the latest relevant monthly movement for each unit to prevent duplicate status entries. ' +
+          'It provides an audit trail of branch, warehouse, pull-out, replacement, technical-release, ' +
+          'and customer-release activity during ' + monthLabel + '. A unit may also appear in the monthly completion section ' +
+          'because the completion category records when technical work became ready, while this category records its latest movement.'
+        : 'No branch, warehouse, pull-out, replacement, or customer-release movements were ' +
+          'documented in the selected reporting period.'
+    );
+    styleProgressReportText_(movementParagraph, 9.5, '#294554', false);
+    movementParagraph.setSpacingBefore(5);
+    movementParagraph.setSpacingAfter(8);
+
+    const findingsHeading = body.appendParagraph(
+      'Technician Findings and Repair Updates  /  ' + repairUpdates.length
+    );
+    findingsHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(findingsHeading, 15, '#152A3A', true);
+    findingsHeading.setSpacingBefore(12);
+    findingsHeading.setSpacingAfter(5);
+    if (!repairUpdates.length) {
+      body.appendParagraph('No repair updates or technician findings were submitted during this period.');
+    } else {
+      const findingsRows = [[
+        'Code', 'Unit / Client', 'Technician', 'Submitted', 'Video', 'Findings'
+      ]];
+      repairUpdates.forEach(update => {
+        findingsRows.push([
+          update.code || '—',
+          [update.unit, update.clientName].filter(Boolean).join(' / ') || '—',
+          update.technician || 'Unassigned',
+          update.submittedAt || '—',
+          update.videoStatus || '—',
+          update.findings || '—',
+        ]);
+      });
+      const findingsTable = body.appendTable(findingsRows);
+      styleProgressReportTable_(findingsTable, {
+        header: true,
+        headerColor: '#1C7880',
+        columnWidths: [48, 92, 72, 78, 58, 112],
+        fontSize: 6.5,
+      });
+      repairUpdates.forEach((update, index) => {
+        if (!update.videoUrl) return;
+        const videoCell = findingsTable.getRow(index + 1).getCell(4);
+        for (let childIndex = 0; childIndex < videoCell.getNumChildren(); childIndex += 1) {
+          const child = videoCell.getChild(childIndex);
+          if (child.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
+          child.asParagraph().editAsText().setLinkUrl(update.videoUrl);
+        }
+      });
+    }
+
+    const findingsParagraph = body.appendParagraph(
+      repairUpdates.length > 0
+        ? 'The repair archive contains ' + repairUpdates.length +
+          ' unique technician update(s) for this period after keeping the latest entry for each unit. ' +
+          'The compact table identifies the assigned technician, submission date, video status, and written technical findings.'
+        : 'No technician repair updates were available in the repair archive for this period.'
+    );
+    styleProgressReportText_(findingsParagraph, 9.5, '#294554', false);
+    findingsParagraph.setSpacingBefore(5);
+    findingsParagraph.setSpacingAfter(8);
+
+    const technicianHeading = body.appendParagraph('Technician Accomplishment Summary');
+    technicianHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(technicianHeading, 15, '#152A3A', true);
+    technicianHeading.setSpacingBefore(12);
+    technicianHeading.setSpacingAfter(5);
+    const technicianNames = new Set([
+      ...Object.keys(technicianCompletedCounts),
+      ...Object.keys(technicianRepairUpdateCounts),
+    ]);
+    const technicianRows = [['Technician', 'Completed Units', 'Repair Updates']];
+    Array.from(technicianNames).sort().forEach(technician =>
+      technicianRows.push([
+        technician,
+        String(technicianCompletedCounts[technician] || 0),
+        String(technicianRepairUpdateCounts[technician] || 0),
+      ])
+    );
+    if (technicianRows.length === 1) technicianRows.push(['No assignments recorded', '0', '0']);
+    const technicianTable = body.appendTable(technicianRows);
+    styleProgressReportTable_(technicianTable, {
+      header: true,
+      headerColor: '#1C7880',
+      columnWidths: [260, 100, 100],
+      fontSize: 8,
+    });
+
+    const observationsHeading = body.appendParagraph('Management Observations and Recommendations');
+    observationsHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(observationsHeading, 15, '#152A3A', true);
+    observationsHeading.setSpacingBefore(12);
+    observationsHeading.setSpacingAfter(5);
+
+    const observations = [
+      'Maintain complete technical findings and video documentation for every repair update to support accountability and client communication.',
+      'Cross-check units marked Ready for Release with branch transfer and customer release records before closing the monthly reporting cycle.',
+      'Review units without a documented movement or finding for possible missing entries, delayed updates, or incomplete technician action.',
+      'Use this report alongside the technical progress report and live dashboard to reconcile monthly accomplishment totals with current unit status.'
+    ];
+    observations.forEach(text => {
+      const observation = body.appendListItem(text);
+      styleProgressReportText_(observation, 9.5, '#294554', false);
+      observation.setSpacingAfter(4);
+    });
+
+    const conclusionHeading = body.appendParagraph('Conclusion');
+    conclusionHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(conclusionHeading, 15, '#152A3A', true);
+    conclusionHeading.setSpacingBefore(12);
+    conclusionHeading.setSpacingAfter(5);
+    const conclusion = body.appendParagraph(
+      'For ' + monthLabel + ', the report documents ' + unitsCompleted +
+      ' completed unit(s) this month and ' + customerReleases +
+      ' customer release(s), with ' + repairUpdates.length +
+      ' unique repair update(s) and ' + currentlyReadyUnits.length +
+      ' unit(s) currently ready for release. ' +
+      'These results provide a clear distinction between work completed during the period and work that remains ready at report generation. ' +
+      'Management should reconcile any discrepancy between monthly completions, latest movements, and current readiness before official submission.'
+    );
+    styleProgressReportText_(conclusion, 9.5, '#294554', false);
+    conclusion.setSpacingAfter(8);
+
+    document.saveAndClose();
+
+    const pdfBlob = tempFile.getAs('application/pdf');
+    pdfBlob.setName('MotherBox-Accomplishment-Report-' + report.month + '.pdf');
+    const accomplishmentCount =
+      completedUnits.length + movementActivities.length + repairUpdates.length;
+
+    return {
+      month: report.month,
+      monthLabel: monthLabel,
+      pdfName: pdfBlob.getName(),
+      pdfBase64: Utilities.base64Encode(pdfBlob.getBytes()),
+      accomplishmentCount: accomplishmentCount,
+    };
+  } finally {
+    if (tempFile && tempFile.getId()) tempFile.setTrashed(true);
+  }
 }
 
 function getProgressReport_(payload) {

@@ -271,6 +271,26 @@
         </dialog>
       </section>
 
+      <section class="panel accomplishment-report" id="accomplishment-report" aria-labelledby="accomplishment-report-title">
+        <div class="panel-heading">
+          <div>
+            <div class="section-kicker">05 / MONTHLY ACHIEVEMENTS</div>
+            <h2 id="accomplishment-report-title">Accomplishment report</h2>
+          </div>
+          <div class="report-controls">
+            <label for="accomplishment-report-month">REPORT MONTH</label>
+            <input id="accomplishment-report-month" type="month" aria-label="Accomplishment report month">
+            <button class="unit-action-button" id="generate-accomplishment-report" type="button">GENERATE PDF</button>
+          </div>
+        </div>
+        <div class="accomplishment-report-status" id="accomplishment-report-status" role="status" aria-live="polite">
+          Generate monthly accomplishments using the latest update per unit: completed units, technician assignments, branch movements, customer releases, and findings.
+        </div>
+        <div class="accomplishment-report-actions" id="accomplishment-report-actions" hidden>
+          <button class="unit-action-button unit-action-primary" id="download-accomplishment-pdf" type="button">DOWNLOAD PDF</button>
+        </div>
+      </section>
+
       <footer class="bottomline">
         <span>MOTHERBOX // TECH-A INTERFACE</span>
         <span>LIVE DATA REFRESHES EVERY 30 SECONDS</span>
