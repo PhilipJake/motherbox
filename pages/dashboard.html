@@ -229,43 +229,52 @@
         </div>
         <dialog class="unit-dialog report-pdf-dialog progress-report-pdf-dialog" id="progress-report-preview-dialog" aria-labelledby="progress-report-preview-title">
           <div class="unit-dialog-frame">
-            <div class="unit-dialog-topline">
-              <span>MONTHLY PROGRESS / PDF PREVIEW</span>
-              <button class="unit-dialog-close" id="close-progress-pdf-preview" type="button" aria-label="Close progress report PDF preview">CLOSE <span aria-hidden="true">×</span></button>
-            </div>
-            <div class="report-pdf-heading">
-              <div>
-                <div class="eyebrow">MOTHERBOX / TECHNICAL PROGRESS</div>
-                <h2 id="progress-report-preview-title">Monthly progress report<span>.</span></h2>
-              </div>
-              <button class="unit-action-button unit-action-primary" id="download-progress-preview-pdf" type="button">DOWNLOAD PDF</button>
-            </div>
-            <div class="motherbox-pdf-viewer">
-              <div class="motherbox-pdf-toolbar" aria-label="PDF preview controls">
-                <div class="motherbox-pdf-viewer-brand">
-                  <span>MOTHERBOX</span>
-                  <small>DOCUMENT VIEWER</small>
+            <div class="motherbox-pdf-preview-layout">
+              <section class="motherbox-pdf-document" aria-label="PDF document preview">
+                <div class="motherbox-pdf-stage" id="progress-pdf-stage">
+                  <div class="motherbox-pdf-message" id="progress-pdf-message" role="status" aria-live="polite">
+                    Preparing your PDF preview…
+                  </div>
+                  <canvas id="progress-pdf-canvas" aria-label="Rendered monthly progress report page" hidden></canvas>
                 </div>
-                <div class="motherbox-pdf-control-group" aria-label="Page navigation">
-                  <button class="motherbox-pdf-control" id="progress-pdf-previous" type="button" aria-label="Previous PDF page" disabled>PREV</button>
-                  <input class="motherbox-pdf-page-number" id="progress-pdf-page-number" type="number" min="1" value="1" aria-label="PDF page number">
-                  <span class="motherbox-pdf-page-total">/ <span id="progress-pdf-page-count">—</span></span>
-                  <button class="motherbox-pdf-control" id="progress-pdf-next" type="button" aria-label="Next PDF page" disabled>NEXT</button>
+                <div class="motherbox-pdf-page-status" id="progress-pdf-current-page" aria-live="polite">Page 1</div>
+              </section>
+              <aside class="motherbox-pdf-settings" aria-label="PDF preview controls">
+                <div class="motherbox-pdf-settings-topline">
+                  <span>PRINT / PDF PREVIEW</span>
+                  <button class="unit-dialog-close" id="close-progress-pdf-preview" type="button" aria-label="Close progress report PDF preview">CLOSE <span aria-hidden="true">×</span></button>
                 </div>
-                <div class="motherbox-pdf-control-group" aria-label="PDF zoom controls">
-                  <button class="motherbox-pdf-control motherbox-pdf-zoom" id="progress-pdf-zoom-out" type="button" aria-label="Zoom out">−</button>
-                  <span class="motherbox-pdf-zoom-label" id="progress-pdf-zoom-label">FIT</span>
-                  <button class="motherbox-pdf-control motherbox-pdf-zoom" id="progress-pdf-zoom-in" type="button" aria-label="Zoom in">+</button>
-                  <button class="motherbox-pdf-control" id="progress-pdf-fit-page" type="button">FIT PAGE</button>
+                <div class="motherbox-pdf-settings-content">
+                  <div class="eyebrow">MOTHERBOX / TECHNICAL PROGRESS</div>
+                  <h2 id="progress-report-preview-title">Monthly progress report<span>.</span></h2>
+                  <div class="motherbox-pdf-file">
+                    <span>FILE NAME</span>
+                    <strong id="progress-pdf-filename">Preparing PDF…</strong>
+                  </div>
+                  <div class="motherbox-pdf-setting">
+                    <span>Pages</span>
+                    <div class="motherbox-pdf-control-group" aria-label="Page navigation">
+                      <button class="motherbox-pdf-control" id="progress-pdf-previous" type="button" aria-label="Previous PDF page" disabled>PREV</button>
+                      <input class="motherbox-pdf-page-number" id="progress-pdf-page-number" type="number" min="1" value="1" aria-label="PDF page number">
+                      <span class="motherbox-pdf-page-total">/ <span id="progress-pdf-page-count">—</span></span>
+                      <button class="motherbox-pdf-control" id="progress-pdf-next" type="button" aria-label="Next PDF page" disabled>NEXT</button>
+                    </div>
+                  </div>
+                  <div class="motherbox-pdf-setting">
+                    <span>Zoom</span>
+                    <div class="motherbox-pdf-control-group" aria-label="PDF zoom controls">
+                      <button class="motherbox-pdf-control motherbox-pdf-zoom" id="progress-pdf-zoom-out" type="button" aria-label="Zoom out">−</button>
+                      <span class="motherbox-pdf-zoom-label" id="progress-pdf-zoom-label">FIT</span>
+                      <button class="motherbox-pdf-control motherbox-pdf-zoom" id="progress-pdf-zoom-in" type="button" aria-label="Zoom in">+</button>
+                      <button class="motherbox-pdf-control" id="progress-pdf-fit-page" type="button">FIT PAGE</button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div class="motherbox-pdf-stage" id="progress-pdf-stage">
-                <div class="motherbox-pdf-message" id="progress-pdf-message" role="status" aria-live="polite">
-                  Preparing your PDF preview…
+                <div class="motherbox-pdf-settings-actions">
+                  <button class="unit-action-button" id="close-progress-pdf-preview-secondary" type="button">CANCEL</button>
+                  <button class="unit-action-button unit-action-primary" id="download-progress-preview-pdf" type="button">DOWNLOAD PDF</button>
                 </div>
-                <canvas id="progress-pdf-canvas" aria-label="Rendered monthly progress report page" hidden></canvas>
-              </div>
-              <div class="motherbox-pdf-page-status" id="progress-pdf-current-page" aria-live="polite">Page 1</div>
+              </aside>
             </div>
           </div>
         </dialog>

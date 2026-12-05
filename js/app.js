@@ -911,6 +911,7 @@
     button.disabled = true;
     progressReportFiles = null;
     clearProgressReportPreview();
+    document.getElementById('progress-pdf-filename').textContent = 'Preparing PDF…';
     status.classList.remove('is-error');
     status.textContent = 'Generating PDF and DOCX files…';
     actions.hidden = true;
@@ -922,6 +923,8 @@
       progressReportFiles = reportFiles;
       document.getElementById('progress-report-preview-title').textContent =
         progressReportFiles.monthLabel + ' progress report.';
+      document.getElementById('progress-pdf-filename').textContent =
+        progressReportFiles.pdfName;
       status.textContent =
         progressReportFiles.monthLabel + ' progress report is ready for ' +
         progressReportFiles.totalUnits + ' unit(s).';
@@ -1019,6 +1022,9 @@
     });
     document.getElementById('preview-progress-pdf').addEventListener('click', openProgressReportPreview);
     document.getElementById('close-progress-pdf-preview').addEventListener('click', () => {
+      document.getElementById('progress-report-preview-dialog').close();
+    });
+    document.getElementById('close-progress-pdf-preview-secondary').addEventListener('click', () => {
       document.getElementById('progress-report-preview-dialog').close();
     });
     const progressReportPreviewDialog = document.getElementById('progress-report-preview-dialog');
@@ -2938,7 +2944,10 @@
         currentCommissionPayoutPdfUrl = URL.createObjectURL(blob);
         commissionPdfPreview.src = currentCommissionPayoutPdfUrl;
         downloadCommissionPdfButton.disabled = false;
-        document.getElementById('commission-pdf-title').textContent = 'Payout request.';
+        document.getElementById('commission-pdf-title').textContent =
+          'Payout request / ' + request.requestId + '.';
+        document.getElementById('commission-pdf-filename').textContent =
+          currentCommissionPayoutPdfFilename;
         commissionPdfDialog.showModal();
       } catch (error) {
         serviceExportStatus.textContent = 'PAYOUT PDF PREVIEW FAILED / ' + error.message;
@@ -2946,6 +2955,9 @@
     }
 
     document.getElementById('close-commission-pdf').addEventListener('click', () => {
+      commissionPdfDialog.close();
+    });
+    document.getElementById('close-commission-pdf-secondary').addEventListener('click', () => {
       commissionPdfDialog.close();
     });
     commissionPdfDialog.addEventListener('click', event => {
