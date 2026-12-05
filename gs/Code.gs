@@ -1687,6 +1687,37 @@ function getProgressReport_(payload) {
     styleProgressReportText_(executiveSummary, 9, '#294554', false);
     executiveSummary.setSpacingAfter(8);
 
+    const highlightsHeading = body.appendParagraph('Key Highlights');
+    highlightsHeading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    styleProgressReportText_(highlightsHeading, 12, '#087E8B', true);
+    highlightsHeading.setSpacingBefore(8);
+    highlightsHeading.setSpacingAfter(4);
+    const highlights = body.appendParagraph(
+      monthlyActivity.technicalCompletions + ' technical completion(s) and ' +
+      monthlyActivity.customerReleases + ' customer release(s) were logged during the month, ' +
+      'alongside ' + monthlyActivity.repairUpdates + ' repair update(s) and ' +
+      monthlyActivity.followUpsCompleted + ' completed follow-up(s). ' +
+      'The report covers ' + report.records.length +
+      ' technical intake record(s) and activity across ' +
+      monthlyActivity.unitsWithActivity + ' unit(s); activity can include units transferred in an earlier month.'
+    );
+    styleProgressReportText_(highlights, 9, '#294554', false);
+    highlights.setSpacingAfter(8);
+
+    const interpretationHeading = body.appendParagraph('Reporting Interpretation');
+    interpretationHeading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    styleProgressReportText_(interpretationHeading, 12, '#087E8B', true);
+    interpretationHeading.setSpacingBefore(6);
+    interpretationHeading.setSpacingAfter(4);
+    const interpretation = body.appendParagraph(
+      'Monthly completions count logged status changes to Ready for Release during ' +
+      monthLabel + '. Current open, aging, and overdue-follow-up figures are measured at report ' +
+      'generation and are not month-end historical values. Monthly activity and current workload ' +
+      'therefore describe different time bases and should be read separately.'
+    );
+    styleProgressReportText_(interpretation, 9, '#294554', false);
+    interpretation.setSpacingAfter(8);
+
     const activityHeading = body.appendParagraph('Monthly Activity');
     activityHeading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
     styleProgressReportText_(activityHeading, 12, '#152A3A', true);
@@ -1930,6 +1961,61 @@ function getProgressReport_(payload) {
         fontSize: 8,
       });
     });
+
+    const observationsHeading = body.appendParagraph('Management Observations and Recommendations');
+    observationsHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(observationsHeading, 15, '#152A3A', true);
+    observationsHeading.setSpacingBefore(12);
+    observationsHeading.setSpacingAfter(5);
+    const observations = [];
+    if (Number(currentSnapshot.agedOpenUnits || 0) > 0) {
+      observations.push(
+        'Prioritize review of ' + currentSnapshot.agedOpenUnits +
+        ' currently open unit(s) older than 30 days, documenting the blocker and next action.'
+      );
+    } else {
+      observations.push('No currently open units are older than 30 days in this snapshot.');
+    }
+    if (Number(currentSnapshot.overdueFollowUps || 0) > 0) {
+      observations.push(
+        'Resolve or reschedule ' + currentSnapshot.overdueFollowUps +
+        ' overdue follow-up(s) and ensure each has a current owner.'
+      );
+    } else {
+      observations.push('No overdue follow-ups are present in the current snapshot.');
+    }
+    if (!monthlyRepairUpdates.length) {
+      observations.push(
+        'Record technician findings for repair work so monthly progress can be supported by a traceable service record.'
+      );
+    } else {
+      observations.push(
+        'Continue recording technician findings and supporting references with each repair update.'
+      );
+    }
+    observations.forEach(text => {
+      const observation = body.appendListItem(text);
+      styleProgressReportText_(observation, 9, '#294554', false);
+      observation.setSpacingAfter(4);
+    });
+
+    const conclusionHeading = body.appendParagraph('Conclusion');
+    conclusionHeading.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    styleProgressReportText_(conclusionHeading, 15, '#152A3A', true);
+    conclusionHeading.setSpacingBefore(12);
+    conclusionHeading.setSpacingAfter(5);
+    const conclusion = body.appendParagraph(
+      'For ' + monthLabel + ', MotherBox recorded ' +
+      monthlyActivity.technicalCompletions + ' technical completion(s), ' +
+      monthlyActivity.customerReleases + ' customer release(s), and ' +
+      monthlyRepairUpdates.length + ' repair update(s). At report generation, ' +
+      currentSnapshot.openUnits + ' unit(s) remain open, including ' +
+      currentSnapshot.agedOpenUnits + ' older than 30 days. Management should use the monthly ' +
+      'event totals as the period record and the workload figures as a current snapshot, then ' +
+      'reconcile outstanding items before finalizing the report.'
+    );
+    styleProgressReportText_(conclusion, 9, '#294554', false);
+    conclusion.setSpacingAfter(8);
 
     document.saveAndClose();
 

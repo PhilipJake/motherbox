@@ -108,6 +108,7 @@
   }
 
   let currentMonthlyReport = null;
+  let currentMonthlyReportPdf = null;
 
   function getReportMonthLabel(month) {
     const [year, monthNumber] = month.split('-').map(Number);
@@ -273,10 +274,75 @@
       margin,
       75
     );
+    const addNarrativeSection = (heading, text, y) => {
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8);
+      pdf.setTextColor(20, 37, 54);
+      pdf.text(heading, margin, y);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7);
+      pdf.setTextColor(45, 59, 71);
+      const lines = pdf.splitTextToSize(text, pageWidth - margin * 2);
+      pdf.text(lines, margin, y + 4, { lineHeightFactor: 1.15 });
+      return y + 4 + lines.length * 3.2 + 3;
+    };
+    const activityEvents = (report.unitActivities || []).length;
+    let sectionY = addNarrativeSection(
+      'EXECUTIVE SUMMARY',
+      'During ' + monthLabel + ', MotherBox recorded ' +
+        (monthlyActivity.unitsRegistered || 0) + ' unit(s) registered, ' +
+        (monthlyActivity.technicalTransfers || report.totalUnits || 0) +
+        ' technical transfer(s), and ' + (monthlyActivity.unitsWithActivity || 0) +
+        ' unit(s) with logged activity. The period also included ' +
+        (monthlyActivity.technicalCompletions || 0) + ' technical completion(s), ' +
+        (monthlyActivity.branchTransfers || 0) + ' branch handoff(s), ' +
+        (monthlyActivity.customerReleases || 0) + ' customer release(s), ' +
+        (monthlyActivity.replacements || 0) + ' replacement(s), ' +
+        (monthlyActivity.repairUpdates || 0) + ' repair update(s), and ' +
+        (monthlyActivity.followUpsCompleted || 0) + ' completed follow-up(s).',
+      82
+    );
+    sectionY = addNarrativeSection(
+      'KEY HIGHLIGHTS',
+      activityEvents
+        ? activityEvents + ' unit event(s) were logged across the reporting period. ' +
+          'The activity timeline can include units first registered or transferred in an earlier month; ' +
+          'the technical-intake table is limited to transfers recorded during ' + monthLabel + '.'
+        : 'No unit activity events were recorded during ' + monthLabel + '. ' +
+          'The technical-intake table below separately shows any units transferred to technical service during the period.',
+      sectionY
+    );
+    sectionY = addNarrativeSection(
+      'CURRENT WORKLOAD INTERPRETATION',
+      'At report generation, ' + (currentSnapshot.openUnits || 0) +
+        ' unit(s) remain open, including ' + (currentSnapshot.agedOpenUnits || 0) +
+        ' open more than 30 days; ' + (currentSnapshot.overdueFollowUps || 0) +
+        ' follow-up(s) are overdue. These are current workload measures, not a historical month-end snapshot.',
+      sectionY
+    );
+    const managementActions = [];
+    if (Number(currentSnapshot.overdueFollowUps || 0) > 0) {
+      managementActions.push('resolve ' + currentSnapshot.overdueFollowUps + ' overdue follow-up(s)');
+    }
+    if (Number(currentSnapshot.agedOpenUnits || 0) > 0) {
+      managementActions.push('review ' + currentSnapshot.agedOpenUnits + ' aged open unit(s)');
+    }
+    const managementConclusion = managementActions.length
+      ? 'Management should ' + managementActions.join(' and ') +
+        ', then reconcile the Activity Log against current unit statuses before finalizing period results.'
+      : 'No aged open units or overdue follow-ups are present in the current snapshot. ' +
+        'Management should reconcile the Activity Log against current unit statuses before finalizing period results.';
+    sectionY = addNarrativeSection(
+      'MANAGEMENT CONCLUSION',
+      (monthlyActivity.technicalCompletions || 0) + ' technical completion(s) and ' +
+        (monthlyActivity.customerReleases || 0) + ' customer release(s) were recorded for ' +
+        monthLabel + '. ' + managementConclusion,
+      sectionY
+    );
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8);
     pdf.setTextColor(20, 37, 54);
-    pdf.text('CURRENT STATUS & ASSIGNMENTS / MONTHLY TECHNICAL INTAKE', margin, 83);
+    pdf.text('CURRENT STATUS & ASSIGNMENTS / MONTHLY TECHNICAL INTAKE', margin, sectionY);
     const statusRows = Object.keys(statusCounts).sort().map(status => [
       status,
       String(statusCounts[status]),
@@ -296,7 +362,7 @@
       ...(technicianRows[index] || ['', '']),
     ]);
     pdf.autoTable({
-      startY: 85,
+      startY: sectionY + 2,
       head: [['Current status', 'Units', 'Technician', 'Units assigned']],
       body: summaryRows,
       margin: { left: margin, right: margin, top: 25, bottom: 14 },
@@ -317,7 +383,7 @@
       },
     });
 
-    let sectionY = pdf.lastAutoTable.finalY + 7;
+    sectionY = pdf.lastAutoTable.finalY + 7;
     if (sectionY + 25 > pageHeight - 14) {
       pdf.addPage();
       sectionY = 28;
@@ -393,7 +459,7 @@
           activity.clientName || '',
           activity.action || '',
           activity.user || '',
-          activity.details || '',
+          String(activity.details || '').replace(/\s*→\s*/g, ' to '),
         ])
         : [['', '', '', '', 'No unit activity logged', '', '']],
       margin: { left: margin, right: margin, top: 25, bottom: 14 },
@@ -524,31 +590,43 @@
       return;
     }
     const button = document.getElementById('generate-report');
+    const downloadButton = document.getElementById('print-report');
     button.disabled = true;
+    downloadButton.disabled = true;
+    currentMonthlyReportPdf = null;
     setReportStatus('Generating report…', false);
     try {
       const report = await callBackend('monthlyReport', { token, month: monthInput.value });
       renderMonthlyReport(report);
+      setReportStatus('Preparing monthly unit PDF…', false);
+      const [jsPDF, logo] = await Promise.all([
+        loadReportPdfLibrary(),
+        loadReportLogo(),
+      ]);
+      currentMonthlyReportPdf = buildMonthlyUnitReportPdf(jsPDF, report, logo);
+      downloadButton.disabled = false;
+      setReportStatus(
+        getReportMonthLabel(report.month) + ' monthly unit report is ready to download.',
+        false
+      );
     } catch (error) {
+      currentMonthlyReportPdf = null;
+      downloadButton.disabled = true;
       setReportStatus(error.message, true);
     } finally {
       button.disabled = false;
     }
   }
 
-  async function exportMonthlyUnitReportPdf() {
-    if (!currentMonthlyReport) return;
+  function exportMonthlyUnitReportPdf() {
+    if (!currentMonthlyReport || !currentMonthlyReportPdf) return;
     const button = document.getElementById('print-report');
     if (button.disabled) return;
     button.disabled = true;
-    setReportStatus('Preparing monthly unit PDF…', false);
     try {
-      const [jsPDF, logo] = await Promise.all([
-        loadReportPdfLibrary(),
-        loadReportLogo(),
-      ]);
-      const pdf = buildMonthlyUnitReportPdf(jsPDF, currentMonthlyReport, logo);
-      pdf.save('motherbox-monthly-operations-report-' + currentMonthlyReport.month + '.pdf');
+      currentMonthlyReportPdf.save(
+        'motherbox-monthly-operations-report-' + currentMonthlyReport.month + '.pdf'
+      );
       setReportStatus(
         getReportMonthLabel(currentMonthlyReport.month) + ' PDF exported.',
         false
